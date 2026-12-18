@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"sync"
 	"syscall"
@@ -248,4 +249,38 @@ func (p *AudioPlayer) PlayPCM(deviceID int, pcm []byte, rate uint32, channels ui
 	}()
 
 	return nil
+}
+
+// GenerateTestChimePCM synthesizes a gentle two-tone chime (16kHz 16-bit mono PCM) for offline speaker testing.
+func GenerateTestChimePCM() []byte {
+	const sr = 16000
+	notes := []struct {
+		freq float64
+		ms   int
+	}{
+		{523.25, 160}, // C5
+		{659.25, 240}, // E5
+	}
+	var totalSamples int
+	for _, n := range notes {
+		totalSamples += (sr * n.ms) / 1000
+	}
+	buf := make([]byte, totalSamples*2)
+	offset := 0
+	for _, n := range notes {
+		count := (sr * n.ms) / 1000
+		for i := 0; i < count; i++ {
+			t := float64(i) / float64(sr)
+			env := 1.0
+			if i < 200 {
+				env = float64(i) / 200.0
+			} else if i > count-400 {
+				env = float64(count-i) / 400.0
+			}
+			sample := int16(math.Sin(2*math.Pi*n.freq*t) * 9000 * env)
+			binary.LittleEndian.PutUint16(buf[(offset+i)*2:(offset+i)*2+2], uint16(sample))
+		}
+		offset += count
+	}
+	return buf
 }

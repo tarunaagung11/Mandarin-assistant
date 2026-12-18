@@ -178,6 +178,39 @@
     cursor: pointer;
   }
   .dev-select:focus { border-color: var(--accent); }
+  .dev-row { display: flex; gap: 5px; align-items: center; }
+  .dev-test-btn {
+    height: 30px;
+    padding: 0 9px;
+    border-radius: 7px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-primary);
+    font-size: 11px;
+    font-weight: 500;
+    font-family: inherit;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 120ms ease, border-color 120ms ease;
+  }
+  .dev-test-btn:hover { background: rgba(255, 255, 255, 0.11); border-color: var(--border-strong); }
+  .dev-test-btn.recording {
+    background: rgba(229, 72, 77, 0.22);
+    border-color: rgba(229, 72, 77, 0.58);
+    color: #ffd6d7;
+  }
+  .mic-test-strip {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 9px;
+    background: var(--input);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    font-size: 11.5px;
+    color: var(--text-secondary);
+  }
+  .mic-test-strip.active { display: flex; }
 
   /* Quick Translate */
   .translate-zone {
@@ -631,15 +664,27 @@
       <div class="devices-grid">
         <div class="dev-field">
           <label class="dev-label" for="outputSelect">Speaker / Audio Output</label>
-          <select class="dev-select" id="outputSelect"></select>
+          <div class="dev-row">
+            <select class="dev-select" id="outputSelect"></select>
+            <button type="button" class="dev-test-btn" id="testOutBtn" title="Cek suara speaker yang dipilih">Tes</button>
+          </div>
         </div>
         <div class="dev-field">
           <label class="dev-label" for="micSelect">Mikrofon (Input)</label>
-          <select class="dev-select" id="micSelect"></select>
+          <div class="dev-row">
+            <select class="dev-select" id="micSelect"></select>
+            <button type="button" class="dev-test-btn" id="testMicBtn" title="Cek mikrofon &amp; dengar balik suara Anda">Tes</button>
+          </div>
         </div>
         <button type="button" class="act-btn icon-only" id="refreshDevBtn" title="Segarkan daftar perangkat audio &amp; mic" aria-label="Segarkan perangkat">
           <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
         </button>
+      </div>
+
+      <div class="mic-test-strip" id="micTestStrip">
+        <span class="rec-dot" id="micTestDot"></span>
+        <span id="micTestStatus">Berbicara untuk cek mic...</span>
+        <div class="meter-track" id="micTestTrack"><div class="meter-fill" id="micTestFill"></div></div>
       </div>
 
       <p class="hint-line">
@@ -721,6 +766,90 @@
   document.getElementById("outputSelect").addEventListener("change", saveAudioDeviceSelection);
   document.getElementById("micSelect").addEventListener("change", saveAudioDeviceSelection);
   document.getElementById("refreshDevBtn").addEventListener("click", loadAudioDevices);
+
+  document.getElementById("testOutBtn").addEventListener("click", async () => {
+    await saveAudioDeviceSelection();
+    const btn = document.getElementById("testOutBtn");
+    btn.textContent = "Bunyi...";
+    try {
+      await fetch(API_BASE + "/api/devices/test-output", { method: "POST" });
+    } catch {}
+    setTimeout(() => { btn.textContent = "Tes"; }, 900);
+  });
+
+  let micTesting = false;
+  let micTestTimer = null;
+  let micTestAutoStop = null;
+
+  async function toggleMicTest() {
+    const btn = document.getElementById("testMicBtn");
+    const strip = document.getElementById("micTestStrip");
+    const dot = document.getElementById("micTestDot");
+    const status = document.getElementById("micTestStatus");
+    const track = document.getElementById("micTestTrack");
+    const fill = document.getElementById("micTestFill");
+
+    if (micTesting) {
+      micTesting = false;
+      clearInterval(micTestTimer);
+      clearTimeout(micTestAutoStop);
+      btn.classList.remove("recording");
+      btn.textContent = "Tes";
+      dot.style.display = "none";
+      track.style.display = "none";
+      status.textContent = "Memutar ulang suara Anda...";
+      try {
+        const resp = await fetch(API_BASE + "/api/devices/test-mic/stop", { method: "POST" });
+        const res = await resp.json();
+        status.textContent = res.msg || res.error || "Selesai cek mikrofon.";
+      } catch {
+        status.textContent = "Gagal memutar ulang mikrofon.";
+      }
+      setTimeout(() => {
+        if (!micTesting) strip.classList.remove("active");
+      }, 2800);
+      return;
+    }
+
+    await saveAudioDeviceSelection();
+    try {
+      const resp = await fetch(API_BASE + "/api/practice/start", { method: "POST" });
+      const data = await resp.json();
+      if (!data.ok) {
+        strip.classList.add("active");
+        dot.style.display = "none";
+        track.style.display = "none";
+        status.textContent = data.error || "Gagal membuka mikrofon.";
+        return;
+      }
+      micTesting = true;
+      btn.classList.add("recording");
+      btn.textContent = "Stop";
+      strip.classList.add("active");
+      dot.style.display = "inline-block";
+      track.style.display = "block";
+      fill.style.width = "8%";
+      status.textContent = "Berbicara untuk cek mic...";
+
+      clearInterval(micTestTimer);
+      micTestTimer = setInterval(async () => {
+        if (!micTesting) return;
+        try {
+          const r = await fetch(API_BASE + "/api/practice/level");
+          const st = await r.json();
+          const pct = Math.max(8, Math.min(100, Math.round((st.level || 0) * 100)));
+          fill.style.width = pct + "%";
+        } catch {}
+      }, 85);
+
+      clearTimeout(micTestAutoStop);
+      micTestAutoStop = setTimeout(() => {
+        if (micTesting) toggleMicTest();
+      }, 3500);
+    } catch {}
+  }
+
+  document.getElementById("testMicBtn").addEventListener("click", toggleMicTest);
 
   window.__setEnabledUI = function(val) {
     isEnabled = !!val;

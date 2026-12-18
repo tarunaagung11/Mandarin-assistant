@@ -429,6 +429,54 @@ func (e *Engine) handleDevices(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (e *Engine) handleTestOutput(w http.ResponseWriter, r *http.Request) {
+	e.settingsMu.RLock()
+	outID := e.settings.OutputDeviceID
+	e.settingsMu.RUnlock()
+
+	// Try playing Mandarin "你好" (Nǐ hǎo); fall back to built-in soft chime if offline
+	if data, _, err := e.getOrFetchTTSBytes("你好"); err == nil {
+		if err := e.player.PlayMP3(outID, data, 1.0); err == nil {
+			writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "mode": "tts"})
+			return
+		}
+	}
+	chime := GenerateTestChimePCM()
+	if err := e.player.PlayPCM(outID, chime, 16000, 1); err != nil {
+		writeJSON(w, http.StatusOK, map[string]interface{}{"ok": false, "error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "mode": "chime"})
+}
+
+func (e *Engine) handleTestMicStop(w http.ResponseWriter, r *http.Request) {
+	wav, peak, err := e.mic.StopAndGetWAVInMemory()
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]interface{}{"ok": false, "error": err.Error()})
+		return
+	}
+	if peak < 0.015 {
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"ok":    true,
+			"quiet": true,
+			"msg":   "Suara terlalu pelan atau mikrofon tidak menangkap suara.",
+		})
+		return
+	}
+	e.settingsMu.RLock()
+	outID := e.settings.OutputDeviceID
+	e.settingsMu.RUnlock()
+
+	if err := e.player.PlayWAV(outID, wav); err != nil {
+		writeJSON(w, http.StatusOK, map[string]interface{}{"ok": false, "error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"ok":  true,
+		"msg": "Memutar ulang suara mikrofon Anda...",
+	})
+}
+
 // pruneAudioCache keeps at most maxFiles newest MP3 files so temp storage never bloats.
 func pruneAudioCache(dir string, maxFiles int) {
 	entries, err := os.ReadDir(dir)
@@ -552,6 +600,8 @@ func main() {
 	mux.HandleFunc("/api/audio", withCORS(engine.handleAudio))
 	mux.HandleFunc("/api/audio/play", withCORS(engine.handleAudioPlay))
 	mux.HandleFunc("/api/devices", withCORS(engine.handleDevices))
+	mux.HandleFunc("/api/devices/test-output", withCORS(engine.handleTestOutput))
+	mux.HandleFunc("/api/devices/test-mic/stop", withCORS(engine.handleTestMicStop))
 	mux.HandleFunc("/api/vocab", withCORS(engine.handleVocab))
 	mux.HandleFunc("/api/practice/start", withCORS(engine.handlePracticeStart))
 	mux.HandleFunc("/api/practice/level", withCORS(engine.handlePracticeLevel))

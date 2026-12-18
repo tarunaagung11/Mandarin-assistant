@@ -271,6 +271,41 @@ func (m *MicRecorder) StopAndSaveWAV() (string, float64, float64, error) {
 	return wavPath, durationSec, peak, nil
 }
 
+// StopAndGetWAVInMemory stops recording and returns WAV bytes purely in RAM (0 disk writes).
+func (m *MicRecorder) StopAndGetWAVInMemory() ([]byte, float64, error) {
+	m.mu.Lock()
+	if !m.recording && len(m.pcm) == 0 {
+		m.mu.Unlock()
+		return nil, 0, fmt.Errorf("tidak ada rekaman aktif")
+	}
+	stopCh := m.stopCh
+	doneCh := m.doneCh
+	if m.recording && stopCh != nil {
+		select {
+		case <-stopCh:
+		default:
+			close(stopCh)
+		}
+	}
+	m.mu.Unlock()
+
+	if doneCh != nil {
+		<-doneCh
+	}
+
+	m.mu.Lock()
+	pcmCopy := make([]byte, len(m.pcm))
+	copy(pcmCopy, m.pcm)
+	peak := m.peakLevel
+	m.pcm = nil
+	m.mu.Unlock()
+
+	if len(pcmCopy) < 1600 {
+		return nil, peak, fmt.Errorf("rekaman terlalu singkat")
+	}
+	return buildWAVBytes(pcmCopy), peak, nil
+}
+
 func (m *MicRecorder) GetLastWAV() []byte {
 	m.mu.Lock()
 	defer m.mu.Unlock()

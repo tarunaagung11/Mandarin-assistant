@@ -265,6 +265,7 @@ pub fn spawn_hover_watcher<F, G, H>(
         let mut last_word = String::new();
         let mut last_word_time = Instant::now() - Duration::from_secs(10);
         let mut was_game_paused = false;
+        let mut last_sel_poll = Instant::now() - Duration::from_secs(1);
 
         // Read-only selection tracking (anti-cheat safe: zero keybd_event / SendInput)
         let mut pending_sel = String::new();
@@ -272,69 +273,82 @@ pub fn spawn_hover_watcher<F, G, H>(
         let mut last_emitted_sel = String::new();
 
         loop {
-            thread::sleep(Duration::from_millis(95));
+            let current_mode = mode.load(Ordering::Relaxed);
+            let alt_down = if current_mode == MODE_ALT {
+                unsafe { (GetAsyncKeyState(VK_MENU.0 as i32) as u16) & 0x8000 != 0 }
+            } else {
+                false
+            };
+
+            let sleep_ms = if alt_down { 55 } else { 95 };
+            thread::sleep(Duration::from_millis(sleep_ms));
 
             let cur = get_cursor_pos();
+            let moved_dist = (cur.0 - last_pos.0).abs().max((cur.1 - last_pos.1).abs());
 
-            // Smart Cursor-Distance Auto-Dismiss (read-only GetCursorPos + own GetWindowRect)
-            let should_auto_hide = {
-                if let Ok(mut st) = popup_state.lock() {
-                    if st.visible && !st.pinned {
-                        if let Some((left, top, right, bottom)) = get_window_rect(popup_hwnd) {
-                            let inside_popup = cur.0 >= left - 18
-                                && cur.0 <= right + 18
-                                && cur.1 >= top - 18
-                                && cur.1 <= bottom + 18;
+            // Smart Cursor-Distance Auto-Dismiss (pause auto-hide while actively holding Alt to scan words)
+            let popup_is_visible = {
+                if let Ok(st) = popup_state.lock() {
+                    st.visible
+                } else {
+                    false
+                }
+            };
 
-                            if inside_popup {
-                                st.entered_popup = true;
-                                st.left_since = None;
-                                false
-                            } else if st.entered_popup {
-                                // User entered popup and moved outside the close buffer
-                                let far_from_popup = cur.0 < left - 42
-                                    || cur.0 > right + 42
-                                    || cur.1 < top - 42
-                                    || cur.1 > bottom + 42;
-                                if far_from_popup {
-                                    let since = *st.left_since.get_or_insert_with(Instant::now);
-                                    if since.elapsed() >= Duration::from_millis(220) {
-                                        st.visible = false;
-                                        st.left_since = None;
-                                        true
-                                    } else {
-                                        false
-                                    }
-                                } else {
+            let should_auto_hide = if alt_down {
+                false
+            } else if let Ok(mut st) = popup_state.lock() {
+                if st.visible && !st.pinned {
+                    if let Some((left, top, right, bottom)) = get_window_rect(popup_hwnd) {
+                        let inside_popup = cur.0 >= left - 18
+                            && cur.0 <= right + 18
+                            && cur.1 >= top - 18
+                            && cur.1 <= bottom + 18;
+
+                        if inside_popup {
+                            st.entered_popup = true;
+                            st.left_since = None;
+                            false
+                        } else if st.entered_popup {
+                            let far_from_popup = cur.0 < left - 42
+                                || cur.0 > right + 42
+                                || cur.1 < top - 42
+                                || cur.1 > bottom + 42;
+                            if far_from_popup {
+                                let since = *st.left_since.get_or_insert_with(Instant::now);
+                                if since.elapsed() >= Duration::from_millis(220) {
+                                    st.visible = false;
                                     st.left_since = None;
-                                    false
-                                }
-                            } else if st.shown_at.elapsed() >= Duration::from_millis(380) {
-                                // User hasn't entered popup: keep a safe corridor between hovered word & popup
-                                let safe_left = st.origin_x.min(left) - 55;
-                                let safe_right = st.origin_x.max(right) + 55;
-                                let safe_top = st.origin_y.min(top) - 55;
-                                let safe_bottom = st.origin_y.max(bottom) + 55;
-
-                                let outside_safe = cur.0 < safe_left
-                                    || cur.0 > safe_right
-                                    || cur.1 < safe_top
-                                    || cur.1 > safe_bottom;
-
-                                if outside_safe {
-                                    let since = *st.left_since.get_or_insert_with(Instant::now);
-                                    if since.elapsed() >= Duration::from_millis(200) {
-                                        st.visible = false;
-                                        st.left_since = None;
-                                        true
-                                    } else {
-                                        false
-                                    }
+                                    true
                                 } else {
-                                    st.left_since = None;
                                     false
                                 }
                             } else {
+                                st.left_since = None;
+                                false
+                            }
+                        } else if st.shown_at.elapsed() >= Duration::from_millis(380) {
+                            let safe_left = st.origin_x.min(left) - 55;
+                            let safe_right = st.origin_x.max(right) + 55;
+                            let safe_top = st.origin_y.min(top) - 55;
+                            let safe_bottom = st.origin_y.max(bottom) + 55;
+
+                            let outside_safe = cur.0 < safe_left
+                                || cur.0 > safe_right
+                                || cur.1 < safe_top
+                                || cur.1 > safe_bottom;
+
+                            if outside_safe {
+                                let since = *st.left_since.get_or_insert_with(Instant::now);
+                                if since.elapsed() >= Duration::from_millis(200) {
+                                    st.visible = false;
+                                    st.left_since = None;
+                                    true
+                                } else {
+                                    false
+                                }
+                            } else {
+                                st.left_since = None;
                                 false
                             }
                         } else {
@@ -346,6 +360,8 @@ pub fn spawn_hover_watcher<F, G, H>(
                 } else {
                     false
                 }
+            } else {
+                false
             };
 
             if should_auto_hide {
@@ -353,10 +369,11 @@ pub fn spawn_hover_watcher<F, G, H>(
             }
 
             if !enabled.load(Ordering::Relaxed) {
+                last_pos = cur;
                 triggered = false;
                 pending_sel.clear();
                 last_emitted_sel.clear();
-                thread::sleep(Duration::from_millis(180));
+                thread::sleep(Duration::from_millis(160));
                 continue;
             }
 
@@ -367,14 +384,20 @@ pub fn spawn_hover_watcher<F, G, H>(
                 on_game_pause(game_active);
             }
             if game_active {
+                last_pos = cur;
                 triggered = false;
                 pending_sel.clear();
                 thread::sleep(Duration::from_millis(400));
                 continue;
             }
 
-            // 1. Auto-translate highlighted/blocked text (100% read-only UIA TextPattern::GetSelection)
-            if auto_select.load(Ordering::Relaxed) {
+            // 1. Auto-translate highlighted/blocked text (throttled & skipped while holding Alt or moving fast)
+            if !alt_down
+                && moved_dist <= 6
+                && auto_select.load(Ordering::Relaxed)
+                && last_sel_poll.elapsed() >= Duration::from_millis(300)
+            {
+                last_sel_poll = Instant::now();
                 if let Some(ref automation) = uia {
                     match read_uia_selection_with(automation, own_pid) {
                         Some(sel) if is_translatable_candidate(&sel) => {
@@ -382,7 +405,7 @@ pub fn spawn_hover_watcher<F, G, H>(
                                 pending_sel = sel;
                                 pending_sel_since = Instant::now();
                             } else if pending_sel != last_emitted_sel
-                                && pending_sel_since.elapsed() >= Duration::from_millis(320)
+                                && pending_sel_since.elapsed() >= Duration::from_millis(280)
                             {
                                 last_emitted_sel = pending_sel.clone();
                                 last_word = pending_sel.clone();
@@ -404,21 +427,21 @@ pub fn spawn_hover_watcher<F, G, H>(
                 }
             }
 
-            let current_mode = mode.load(Ordering::Relaxed);
             if current_mode == MODE_OFF {
+                last_pos = cur;
                 triggered = false;
                 continue;
             }
 
-            if current_mode == MODE_ALT {
-                let alt_down = unsafe { (GetAsyncKeyState(VK_MENU.0 as i32) as u16) & 0x8000 != 0 };
-                if !alt_down {
-                    triggered = false;
-                    continue;
-                }
+            if current_mode == MODE_ALT && !alt_down {
+                last_pos = cur;
+                still_since = Instant::now();
+                triggered = false;
+                continue;
             }
 
-            if (cur.0 - last_pos.0).abs() > 5 || (cur.1 - last_pos.1).abs() > 5 {
+            let move_thresh = if current_mode == MODE_ALT { 10 } else { 5 };
+            if moved_dist > move_thresh {
                 last_pos = cur;
                 still_since = Instant::now();
                 triggered = false;
@@ -429,7 +452,7 @@ pub fn spawn_hover_watcher<F, G, H>(
                 continue;
             }
 
-            let delay_ms = if current_mode == MODE_ALT { 200 } else { 480 };
+            let delay_ms = if current_mode == MODE_ALT { 75 } else { 450 };
             if still_since.elapsed() < Duration::from_millis(delay_ms) {
                 continue;
             }
@@ -452,9 +475,11 @@ pub fn spawn_hover_watcher<F, G, H>(
             if let Some(ref automation) = uia {
                 if let Some(word) = extract_text_at_point(automation, cur.0, cur.1, own_pid) {
                     if is_translatable_candidate(&word) {
-                        let same_recently = word.eq_ignore_ascii_case(&last_word)
-                            && last_word_time.elapsed() < Duration::from_secs(2);
-                        if !same_recently {
+                        // Only suppress duplicate if popup is STILL visible showing that exact word
+                        let same_visible = popup_is_visible
+                            && word.eq_ignore_ascii_case(&last_word)
+                            && last_word_time.elapsed() < Duration::from_secs(3);
+                        if !same_visible {
                             last_word = word.clone();
                             last_word_time = Instant::now();
                             on_capture(CapturedText {
@@ -491,13 +516,17 @@ fn extract_text_at_point(
         }
 
         // 1. Try TextPattern.RangeFromPoint (Word, Notepad, Browsers, VS Code, etc.)
+        // If cursor lands on whitespace between words, nudge ±6px horizontally to catch adjacent word.
         if let Ok(text_pat) = el.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId) {
-            if let Ok(range) = text_pat.RangeFromPoint(pt) {
-                if range.ExpandToEnclosingUnit(TextUnit_Word).is_ok() {
-                    if let Ok(bstr) = range.GetText(80) {
-                        let cleaned = clean_word(&bstr.to_string());
-                        if !cleaned.is_empty() {
-                            return Some(cleaned);
+            for dx in [0, -6, 6] {
+                let probe = POINT { x: x + dx, y };
+                if let Ok(range) = text_pat.RangeFromPoint(probe) {
+                    if range.ExpandToEnclosingUnit(TextUnit_Word).is_ok() {
+                        if let Ok(bstr) = range.GetText(80) {
+                            let cleaned = clean_word(&bstr.to_string());
+                            if !cleaned.is_empty() {
+                                return Some(cleaned);
+                            }
                         }
                     }
                 }
