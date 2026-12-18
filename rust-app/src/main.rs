@@ -17,7 +17,7 @@ use global_hotkey::{
     GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState,
 };
 use tao::{
-    dpi::{LogicalSize, PhysicalPosition},
+    dpi::{LogicalPosition, LogicalSize, PhysicalPosition},
     event::{Event, WindowEvent},
     event_loop::{ControlFlow, EventLoopBuilder},
     platform::windows::WindowExtWindows,
@@ -30,9 +30,9 @@ use tray_icon::{
 use wry::WebViewBuilder;
 
 use win_cursor::{
-    apply_borderless_overlay_style, apply_dark_titlebar, capture_selected_text_readonly,
-    get_screen_size, spawn_hover_watcher, CapturedText, PopupTrackState, MODE_ALT, MODE_AUTO,
-    MODE_OFF,
+    acquire_single_instance, apply_borderless_overlay_style, apply_dark_titlebar,
+    capture_selected_text_readonly, get_screen_size, resize_overlay_hwnd, spawn_hover_watcher,
+    CapturedText, PopupTrackState, MODE_ALT, MODE_AUTO, MODE_OFF,
 };
 
 const POPUP_HTML: &str = include_str!("../ui/popup.html");
@@ -127,6 +127,11 @@ fn create_window_icon() -> WindowIcon {
 }
 
 fn main() {
+    let _instance_guard = match acquire_single_instance() {
+        Some(h) => h,
+        None => return,
+    };
+
     let (mut engine_child, engine_port) = spawn_go_engine();
 
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
@@ -200,7 +205,7 @@ fn main() {
             let msg = req.body();
             if let Some(h_str) = msg.strip_prefix("resize_popup:") {
                 if let Ok(h) = h_str.parse::<f64>() {
-                    let clamped = h.clamp(120.0, 480.0);
+                    let clamped = h.clamp(120.0, 560.0);
                     let _ = popup_proxy.send_event(UserEvent::ResizePopup(clamped));
                 }
                 return;
@@ -412,7 +417,15 @@ fn main() {
                 }
 
                 UserEvent::ResizePopup(h) => {
+                    let scale = popup_window.scale_factor();
+                    let phys_w = (382.0 * scale).round() as i32;
+                    let phys_h = (h * scale).round() as i32;
+                    resize_overlay_hwnd(popup_window.hwnd(), phys_w, phys_h);
                     popup_window.set_inner_size(LogicalSize::new(382.0, h));
+                    let _ = popup_webview.set_bounds(wry::Rect {
+                        position: LogicalPosition::new(0.0, 0.0).into(),
+                        size: LogicalSize::new(382.0, h).into(),
+                    });
                 }
 
                 UserEvent::SetEnabled(val) => {

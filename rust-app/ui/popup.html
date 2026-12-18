@@ -318,6 +318,31 @@
   .ch-hint { margin-top: 4px; font-size: 11px; color: #93c5fd; display: none; }
   .heard-line { margin-top: 5px; font-size: 11.5px; color: var(--text-secondary); }
   .feedback-msg { margin-top: 3px; font-size: 11.5px; color: var(--text-muted); line-height: 1.35; }
+  .compare-row { display: none; gap: 6px; margin-top: 7px; flex-wrap: wrap; }
+  .compare-row.active { display: flex; }
+  .cmp-btn {
+    height: 25px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 0 9px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-primary);
+    font-size: 11px;
+    font-weight: 500;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background 120ms ease, border-color 120ms ease;
+  }
+  .cmp-btn:hover { background: rgba(255, 255, 255, 0.11); border-color: var(--border-strong); }
+  .cmp-btn.self {
+    background: rgba(88, 166, 255, 0.13);
+    border-color: rgba(88, 166, 255, 0.34);
+    color: #bfdbfe;
+  }
+  .cmp-btn.self:hover { background: rgba(88, 166, 255, 0.22); }
 
   .tone-bar {
     margin-top: 9px;
@@ -409,6 +434,16 @@
           <div class="heard-line" id="heardLine"></div>
           <div class="ch-hint" id="charPlayHint"></div>
           <div class="feedback-msg" id="feedbackMsg"></div>
+          <div class="compare-row" id="compareRow">
+            <button type="button" class="cmp-btn self" id="playSelfBtn">
+              <svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+              <span>Suara Saya</span>
+            </button>
+            <button type="button" class="cmp-btn" id="playRefBtn">
+              <svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+              <span>Contoh Benar</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -457,7 +492,7 @@
 
   const card = document.getElementById("card");
   function syncPopupHeight() {
-    const h = Math.ceil(card.getBoundingClientRect().height);
+    const h = Math.ceil(Math.max(card.scrollHeight, card.getBoundingClientRect().height)) + 2;
     if (h > 80) postIpc("resize_popup:" + h);
   }
   if (typeof ResizeObserver !== "undefined") {
@@ -489,15 +524,15 @@
     document.getElementById("pinBtn").classList.remove("pinned");
     postIpc("pin_popup:false");
     clearTimeout(hideTimer);
+    fetch(API_BASE + "/api/practice/clear", { method: "POST" }).catch(() => {});
     postIpc("hide_popup");
   });
 
   function playMandarin(speed) {
     if (!currentResult || !currentResult.hanzi) return;
-    audioEl.pause();
-    audioEl = new Audio(API_BASE + "/api/audio?text=" + encodeURIComponent(currentResult.hanzi));
-    audioEl.playbackRate = speed;
-    audioEl.play().catch(() => {});
+    fetch(API_BASE + "/api/audio/play?text=" + encodeURIComponent(currentResult.hanzi) + "&speed=" + speed, {
+      method: "POST"
+    }).catch(() => {});
   }
 
   document.getElementById("speakNormalBtn").addEventListener("click", () => playMandarin(1.0));
@@ -512,6 +547,8 @@
     document.getElementById("practicePanel").classList.remove("active");
     document.getElementById("recRow").style.display = "none";
     document.getElementById("practiceResultBox").style.display = "none";
+    document.getElementById("compareRow").classList.remove("active");
+    fetch(API_BASE + "/api/practice/clear", { method: "POST" }).catch(() => {});
   }
 
   async function startPractice() {
@@ -534,6 +571,7 @@
     document.getElementById("practiceResultBox").style.display = "none";
     document.getElementById("recRow").style.display = "flex";
     document.getElementById("meterFill").style.width = "8%";
+    requestAnimationFrame(syncPopupHeight);
 
     try {
       const resp = await fetch(API_BASE + "/api/practice/start", { method: "POST" });
@@ -583,6 +621,7 @@
     document.getElementById("charBadges").innerHTML = "";
     document.getElementById("heardLine").textContent = "";
     document.getElementById("charPlayHint").style.display = "none";
+    document.getElementById("compareRow").classList.remove("active");
     document.getElementById("feedbackMsg").textContent = "";
 
     try {
@@ -614,10 +653,9 @@
           btn.title = (c.matched ? "Dengar: " : "Salah — klik untuk dengar pelafalan: ") + c.char + (c.pinyin ? " (" + c.pinyin + ")" : "");
           btn.textContent = c.char;
           btn.onclick = () => {
-            audioEl.pause();
-            audioEl = new Audio(API_BASE + "/api/audio?text=" + encodeURIComponent(c.char));
-            audioEl.playbackRate = 0.75;
-            audioEl.play().catch(() => {});
+            fetch(API_BASE + "/api/audio/play?text=" + encodeURIComponent(c.char) + "&speed=0.75", {
+              method: "POST"
+            }).catch(() => {});
             const hint = document.getElementById("charPlayHint");
             hint.textContent = "🔊 Memutar \"" + c.char + "\"" + (c.pinyin ? " (" + c.pinyin + ")" : "");
             hint.style.display = "block";
@@ -638,6 +676,11 @@
         heardEl.textContent = "";
       }
       document.getElementById("feedbackMsg").textContent = res.message || "";
+      document.getElementById("compareRow").classList.toggle("active", !!res.hasAudio);
+      requestAnimationFrame(() => {
+        syncPopupHeight();
+        setTimeout(syncPopupHeight, 60);
+      });
     } catch {
       showPracticeError("Gagal memeriksa pengucapan.");
     }
@@ -661,6 +704,10 @@
 
   document.getElementById("practiceBtn").addEventListener("click", startPractice);
   document.getElementById("stopRecBtn").addEventListener("click", stopPractice);
+  document.getElementById("playSelfBtn").addEventListener("click", () => {
+    fetch(API_BASE + "/api/practice/play-self", { method: "POST" }).catch(() => {});
+  });
+  document.getElementById("playRefBtn").addEventListener("click", () => playMandarin(1.0));
 
   document.getElementById("saveBtn").addEventListener("click", async () => {
     if (!currentResult || !currentResult.hanzi) return;

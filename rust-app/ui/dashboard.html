@@ -58,6 +58,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+    flex-shrink: 0;
   }
   .brand {
     display: flex;
@@ -144,6 +145,39 @@
     flex-direction: column;
     gap: 6px;
   }
+  .devices-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr auto;
+    gap: 7px;
+    align-items: end;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+  }
+  .dev-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+  .dev-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+  .dev-select {
+    height: 30px;
+    width: 100%;
+    background: var(--input);
+    color: var(--text-primary);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 0 8px;
+    font-size: 11.5px;
+    font-family: inherit;
+    outline: none;
+    cursor: pointer;
+  }
+  .dev-select:focus { border-color: var(--accent); }
 
   /* Quick Translate */
   .translate-zone {
@@ -151,6 +185,7 @@
     border: 1px solid var(--border);
     border-radius: 12px;
     padding: 12px;
+    flex-shrink: 0;
   }
   .input-row {
     display: flex;
@@ -244,6 +279,7 @@
     border: 1px solid var(--border-strong);
     border-radius: 12px;
     padding: 11px 13px;
+    flex-shrink: 0;
   }
   .practice-bar.active { display: block; }
   .p-head {
@@ -292,6 +328,14 @@
   .ch-hint { font-size: 11px; color: #93c5fd; margin-top: 4px; display: none; }
   .p-meta { font-size: 11.5px; color: var(--text-secondary); margin-top: 5px; }
   .p-msg { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
+  .compare-row { display: none; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .compare-row.active { display: flex; }
+  .act-btn.self {
+    background: rgba(88, 166, 255, 0.13);
+    border-color: rgba(88, 166, 255, 0.34);
+    color: #bfdbfe;
+  }
+  .act-btn.self:hover { background: rgba(88, 166, 255, 0.22); }
 
   /* Controls Strip */
   .controls {
@@ -302,6 +346,7 @@
     border: 1px solid var(--border);
     border-radius: 12px;
     padding: 12px;
+    flex-shrink: 0;
   }
   .seg-group {
     display: grid;
@@ -546,6 +591,16 @@
         <div class="p-meta" id="dpHeard"></div>
         <div class="ch-hint" id="dpCharHint"></div>
         <div class="p-msg" id="dpMsg"></div>
+        <div class="compare-row" id="dpCompareRow">
+          <button type="button" class="act-btn self" id="dpPlaySelfBtn" style="height:26px;font-size:11.5px;">
+            <svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+            Suara Saya
+          </button>
+          <button type="button" class="act-btn" id="dpPlayRefBtn" style="height:26px;font-size:11.5px;">
+            <svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+            Contoh Benar
+          </button>
+        </div>
       </div>
     </section>
 
@@ -571,6 +626,20 @@
           <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
           Anti-Cheat Safe
         </span>
+      </div>
+
+      <div class="devices-grid">
+        <div class="dev-field">
+          <label class="dev-label" for="outputSelect">Speaker / Audio Output</label>
+          <select class="dev-select" id="outputSelect"></select>
+        </div>
+        <div class="dev-field">
+          <label class="dev-label" for="micSelect">Mikrofon (Input)</label>
+          <select class="dev-select" id="micSelect"></select>
+        </div>
+        <button type="button" class="act-btn icon-only" id="refreshDevBtn" title="Segarkan daftar perangkat audio &amp; mic" aria-label="Segarkan perangkat">
+          <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+        </button>
       </div>
 
       <p class="hint-line">
@@ -606,7 +675,52 @@
   window.__initEngine = function(port) {
     API_BASE = "http://127.0.0.1:" + port;
     window.__reloadVocab();
+    loadAudioDevices();
   };
+
+  async function loadAudioDevices() {
+    try {
+      const resp = await fetch(API_BASE + "/api/devices");
+      const data = await resp.json();
+      const outSel = document.getElementById("outputSelect");
+      const micSel = document.getElementById("micSelect");
+      outSel.innerHTML = "";
+      micSel.innerHTML = "";
+      (data.outputs || []).forEach(d => {
+        const opt = document.createElement("option");
+        opt.value = String(d.id);
+        opt.textContent = d.name;
+        if (d.id === data.outputDeviceId) opt.selected = true;
+        outSel.appendChild(opt);
+      });
+      (data.inputs || []).forEach(d => {
+        const opt = document.createElement("option");
+        opt.value = String(d.id);
+        opt.textContent = d.name;
+        if (d.id === data.micDeviceId) opt.selected = true;
+        micSel.appendChild(opt);
+      });
+    } catch {}
+  }
+
+  async function saveAudioDeviceSelection() {
+    const outputDeviceId = parseInt(document.getElementById("outputSelect").value, 10);
+    const micDeviceId = parseInt(document.getElementById("micSelect").value, 10);
+    try {
+      await fetch(API_BASE + "/api/devices", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          micDeviceId: isNaN(micDeviceId) ? -1 : micDeviceId,
+          outputDeviceId: isNaN(outputDeviceId) ? -1 : outputDeviceId
+        })
+      });
+    } catch {}
+  }
+
+  document.getElementById("outputSelect").addEventListener("change", saveAudioDeviceSelection);
+  document.getElementById("micSelect").addEventListener("change", saveAudioDeviceSelection);
+  document.getElementById("refreshDevBtn").addEventListener("click", loadAudioDevices);
 
   window.__setEnabledUI = function(val) {
     isEnabled = !!val;
@@ -668,10 +782,9 @@
   });
 
   function playText(hanzi, speed) {
-    audioEl.pause();
-    audioEl = new Audio(API_BASE + "/api/audio?text=" + encodeURIComponent(hanzi));
-    audioEl.playbackRate = speed;
-    audioEl.play().catch(() => {});
+    fetch(API_BASE + "/api/audio/play?text=" + encodeURIComponent(hanzi) + "&speed=" + speed, {
+      method: "POST"
+    }).catch(() => {});
   }
 
   async function runQuickTranslate() {
@@ -779,6 +892,7 @@
     document.getElementById("dpChars").innerHTML = "";
     document.getElementById("dpHeard").textContent = "";
     document.getElementById("dpCharHint").style.display = "none";
+    document.getElementById("dpCompareRow").classList.remove("active");
     document.getElementById("dpMsg").textContent = "";
 
     try {
@@ -822,6 +936,7 @@
         ? "Terdengar: " + res.spokenHanzi + (res.spokenPinyin ? " (" + res.spokenPinyin + ")" : "")
         : "";
       document.getElementById("dpMsg").textContent = res.message || "";
+      document.getElementById("dpCompareRow").classList.toggle("active", !!res.hasAudio);
     } catch {
       showDashPracticeErr("Gagal memeriksa pengucapan.");
     }
@@ -845,8 +960,15 @@
   document.getElementById("dpRetryBtn").addEventListener("click", () => {
     if (dpTarget) startDashPractice(dpTarget.hanzi, dpTarget.pinyin);
   });
+  document.getElementById("dpPlaySelfBtn").addEventListener("click", () => {
+    fetch(API_BASE + "/api/practice/play-self", { method: "POST" }).catch(() => {});
+  });
+  document.getElementById("dpPlayRefBtn").addEventListener("click", () => {
+    if (dpTarget && dpTarget.hanzi) playText(dpTarget.hanzi, 1.0);
+  });
   document.getElementById("dpCloseBtn").addEventListener("click", () => {
     if (dpRecording) stopDashPractice();
+    fetch(API_BASE + "/api/practice/clear", { method: "POST" }).catch(() => {});
     document.getElementById("dashPracticeBar").classList.remove("active");
   });
   document.getElementById("qSave").addEventListener("click", async () => {

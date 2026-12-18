@@ -6,7 +6,10 @@ use std::sync::{
 use std::thread;
 use std::time::{Duration, Instant};
 
-use windows::Win32::Foundation::{HGLOBAL, HWND, POINT, RECT};
+use windows::core::w;
+use windows::Win32::Foundation::{
+    GetLastError, ERROR_ALREADY_EXISTS, HANDLE, HGLOBAL, HWND, POINT, RECT,
+};
 use windows::Win32::Graphics::Dwm::{
     DwmExtendFrameIntoClientArea, DwmSetWindowAttribute, DWMWCP_ROUND, DWMWA_BORDER_COLOR,
     DWMWA_CAPTION_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE, DWMWA_WINDOW_CORNER_PREFERENCE,
@@ -17,7 +20,7 @@ use windows::Win32::System::Com::{
 };
 use windows::Win32::System::DataExchange::{CloseClipboard, GetClipboardData, OpenClipboard};
 use windows::Win32::System::Memory::{GlobalLock, GlobalUnlock};
-use windows::Win32::System::Threading::GetCurrentProcessId;
+use windows::Win32::System::Threading::{CreateMutexW, GetCurrentProcessId};
 use windows::Win32::UI::Accessibility::{
     CUIAutomation, IUIAutomation, IUIAutomationTextPattern, IUIAutomationValuePattern,
     TextUnit_Word, UIA_ButtonControlTypeId, UIA_DataItemControlTypeId, UIA_HyperlinkControlTypeId,
@@ -29,11 +32,12 @@ use windows::Win32::UI::Shell::{
     SHQueryUserNotificationState, QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetCursorPos, GetSystemMetrics, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId,
-    SetWindowLongW, SetWindowPos, WindowFromPoint, GWL_EXSTYLE, GWL_STYLE, SM_CXSCREEN,
-    SM_CYSCREEN, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-    WS_BORDER, WS_CAPTION, WS_DLGFRAME, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_MAXIMIZEBOX,
-    WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
+    FindWindowW, GetCursorPos, GetSystemMetrics, GetWindowLongW, GetWindowRect,
+    GetWindowThreadProcessId, SetForegroundWindow, SetWindowLongW, SetWindowPos, ShowWindow,
+    WindowFromPoint, GWL_EXSTYLE, GWL_STYLE, SM_CXSCREEN, SM_CYSCREEN, SWP_FRAMECHANGED,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_RESTORE, SW_SHOW, WS_BORDER,
+    WS_CAPTION, WS_DLGFRAME, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_MAXIMIZEBOX, WS_MINIMIZEBOX,
+    WS_POPUP, WS_SYSMENU, WS_THICKFRAME,
 };
 
 const CF_UNICODETEXT: u32 = 13;
@@ -85,7 +89,41 @@ pub fn get_window_rect(hwnd_raw: isize) -> Option<(i32, i32, i32, i32)> {
     }
 }
 
-/// Applies true WS_POPUP borderless style with native Windows 11 rounded corners,
+/// Resizes a WS_POPUP overlay HWND directly in physical pixels without activating or moving it.
+pub fn resize_overlay_hwnd(hwnd_raw: isize, width_px: i32, height_px: i32) {
+    unsafe {
+        let hwnd = HWND(hwnd_raw as *mut c_void);
+        let _ = SetWindowPos(
+            hwnd,
+            None,
+            0,
+            0,
+            width_px,
+            height_px,
+            SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
+        );
+    }
+}
+
+/// Ensures only one instance runs at a time; if already running, brings its dashboard to front.
+pub fn acquire_single_instance() -> Option<HANDLE> {
+    unsafe {
+        let handle = CreateMutexW(None, true, w!("MandarinAssistant_Rust_SingleInstance")).ok()?;
+        if GetLastError() == ERROR_ALREADY_EXISTS {
+            if let Ok(existing) = FindWindowW(None, w!("Asisten Mandarin")) {
+                if !existing.0.is_null() {
+                    let _ = ShowWindow(existing, SW_SHOW);
+                    let _ = ShowWindow(existing, SW_RESTORE);
+                    let _ = SetForegroundWindow(existing);
+                }
+            }
+            return None;
+        }
+        Some(handle)
+    }
+}
+
+/// Removes Windows 10/11 DWM white borders, resize frame, and Alt+Tab entry from the floating popup.
 /// dark hairline DWM border (#262A36), and native drop shadow (zero white border/titlebar).
 pub fn apply_borderless_overlay_style(hwnd_raw: isize) {
     unsafe {

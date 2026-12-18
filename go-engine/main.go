@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -44,13 +45,17 @@ type VocabItem struct {
 }
 
 type Engine struct {
-	httpClient *http.Client
-	cacheMu    sync.RWMutex
-	cache      map[string]TranslationResult
-	vocabMu    sync.Mutex
-	vocabPath  string
-	audioDir   string
-	mic        *MicRecorder
+	httpClient   *http.Client
+	cacheMu      sync.RWMutex
+	cache        map[string]TranslationResult
+	vocabMu      sync.Mutex
+	vocabPath    string
+	settingsMu   sync.RWMutex
+	settingsPath string
+	settings     AudioSettings
+	audioDir     string
+	mic          *MicRecorder
+	player       *AudioPlayer
 }
 
 func NewEngine() *Engine {
@@ -65,15 +70,20 @@ func NewEngine() *Engine {
 		TLSNextProto: make(map[string]func(authority string, c *tls.Conn) http.RoundTripper),
 	}
 
+	settingsPath := filepath.Join(vocabDir, "settings.json")
+
 	return &Engine{
 		httpClient: &http.Client{
 			Timeout:   8 * time.Second,
 			Transport: transport,
 		},
-		cache:     make(map[string]TranslationResult),
-		vocabPath: filepath.Join(vocabDir, "vocab.json"),
-		audioDir:  audioDir,
-		mic:       NewMicRecorder(),
+		cache:        make(map[string]TranslationResult),
+		vocabPath:    filepath.Join(vocabDir, "vocab.json"),
+		settingsPath: settingsPath,
+		settings:     loadAudioSettings(settingsPath),
+		audioDir:     audioDir,
+		mic:          NewMicRecorder(),
+		player:       NewAudioPlayer(),
 	}
 }
 
@@ -312,11 +322,10 @@ func (e *Engine) handleTranslate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
-func (e *Engine) handleAudio(w http.ResponseWriter, r *http.Request) {
-	text := strings.TrimSpace(r.URL.Query().Get("text"))
+func (e *Engine) getOrFetchTTSBytes(text string) ([]byte, string, error) {
+	text = strings.TrimSpace(text)
 	if text == "" {
-		http.Error(w, "missing text", http.StatusBadRequest)
-		return
+		return nil, "", fmt.Errorf("missing text")
 	}
 	runes := []rune(text)
 	if len(runes) > 180 {
@@ -326,37 +335,98 @@ func (e *Engine) handleAudio(w http.ResponseWriter, r *http.Request) {
 	sum := md5.Sum([]byte(text))
 	filePath := filepath.Join(e.audioDir, hex.EncodeToString(sum[:])+".mp3")
 
-	if info, err := os.Stat(filePath); err != nil || info.Size() < 200 {
-		ttsURL := fmt.Sprintf(
-			"https://translate.googleapis.com/translate_tts?ie=UTF-8&tl=zh-CN&client=tw-ob&q=%s",
-			url.QueryEscape(text),
-		)
-		req, err := http.NewRequest(http.MethodGet, ttsURL, nil)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36")
+	if data, err := os.ReadFile(filePath); err == nil && len(data) >= 200 {
+		return data, filePath, nil
+	}
 
-		resp, err := e.httpClient.Do(req)
-		if err != nil {
-			http.Error(w, "TTS unavailable: "+err.Error(), http.StatusBadGateway)
-			return
-		}
-		defer resp.Body.Close()
+	ttsURL := fmt.Sprintf(
+		"https://translate.googleapis.com/translate_tts?ie=UTF-8&tl=zh-CN&client=tw-ob&q=%s",
+		url.QueryEscape(text),
+	)
+	req, err := http.NewRequest(http.MethodGet, ttsURL, nil)
+	if err != nil {
+		return nil, "", err
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36")
 
-		data, err := io.ReadAll(resp.Body)
-		if err != nil || len(data) < 200 {
-			http.Error(w, "TTS audio empty", http.StatusBadGateway)
-			return
-		}
-		_ = os.WriteFile(filePath, data, 0644)
-		go pruneAudioCache(e.audioDir, 40)
+	resp, err := e.httpClient.Do(req)
+	if err != nil {
+		return nil, "", fmt.Errorf("TTS unavailable: %v", err)
+	}
+	defer resp.Body.Close()
+
+	data, err := io.ReadAll(resp.Body)
+	if err != nil || len(data) < 200 {
+		return nil, "", fmt.Errorf("TTS audio empty")
+	}
+	_ = os.WriteFile(filePath, data, 0644)
+	go pruneAudioCache(e.audioDir, 40)
+	return data, filePath, nil
+}
+
+func (e *Engine) handleAudio(w http.ResponseWriter, r *http.Request) {
+	_, filePath, err := e.getOrFetchTTSBytes(r.URL.Query().Get("text"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
 	}
 
 	w.Header().Set("Content-Type", "audio/mpeg")
 	w.Header().Set("Cache-Control", "public, max-age=86400")
 	http.ServeFile(w, r, filePath)
+}
+
+func (e *Engine) handleAudioPlay(w http.ResponseWriter, r *http.Request) {
+	text := r.URL.Query().Get("text")
+	speed := 1.0
+	if s := r.URL.Query().Get("speed"); s != "" {
+		if parsed, err := strconv.ParseFloat(s, 64); err == nil && parsed > 0.4 && parsed <= 1.5 {
+			speed = parsed
+		}
+	}
+
+	e.settingsMu.RLock()
+	outID := e.settings.OutputDeviceID
+	e.settingsMu.RUnlock()
+
+	data, _, err := e.getOrFetchTTSBytes(text)
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]interface{}{"ok": false, "error": err.Error()})
+		return
+	}
+	if err := e.player.PlayMP3(outID, data, speed); err != nil {
+		writeJSON(w, http.StatusOK, map[string]interface{}{"ok": false, "error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true})
+}
+
+func (e *Engine) handleDevices(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		e.settingsMu.RLock()
+		s := e.settings
+		e.settingsMu.RUnlock()
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"inputs":         ListInputDevices(),
+			"outputs":        ListOutputDevices(),
+			"micDeviceId":    s.MicDeviceID,
+			"outputDeviceId": s.OutputDeviceID,
+		})
+	case http.MethodPost:
+		var req AudioSettings
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+			return
+		}
+		e.settingsMu.Lock()
+		e.settings = req
+		saveAudioSettings(e.settingsPath, req)
+		e.settingsMu.Unlock()
+		writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "settings": req})
+	default:
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+	}
 }
 
 // pruneAudioCache keeps at most maxFiles newest MP3 files so temp storage never bloats.
@@ -480,10 +550,15 @@ func main() {
 	}))
 	mux.HandleFunc("/api/translate", withCORS(engine.handleTranslate))
 	mux.HandleFunc("/api/audio", withCORS(engine.handleAudio))
+	mux.HandleFunc("/api/audio/play", withCORS(engine.handleAudioPlay))
+	mux.HandleFunc("/api/devices", withCORS(engine.handleDevices))
 	mux.HandleFunc("/api/vocab", withCORS(engine.handleVocab))
 	mux.HandleFunc("/api/practice/start", withCORS(engine.handlePracticeStart))
 	mux.HandleFunc("/api/practice/level", withCORS(engine.handlePracticeLevel))
 	mux.HandleFunc("/api/practice/stop", withCORS(engine.handlePracticeStop))
+	mux.HandleFunc("/api/practice/playback", withCORS(engine.handlePracticePlayback))
+	mux.HandleFunc("/api/practice/play-self", withCORS(engine.handlePracticePlaySelf))
+	mux.HandleFunc("/api/practice/clear", withCORS(engine.handlePracticeClear))
 
 	addr := fmt.Sprintf("127.0.0.1:%d", *port)
 	ln, err := net.Listen("tcp", addr)

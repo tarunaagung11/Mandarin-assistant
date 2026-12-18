@@ -64,6 +64,7 @@ type MicRecorder struct {
 	stopCh       chan struct{}
 	doneCh       chan struct{}
 	pcm          []byte
+	lastWav      []byte // Kept only in RAM for instant self-comparison; never persisted
 	currentLevel float64
 	peakLevel    float64
 	wavDir       string
@@ -91,7 +92,7 @@ func (m *MicRecorder) Level() (bool, float64) {
 	return m.recording, m.currentLevel
 }
 
-func (m *MicRecorder) Start() error {
+func (m *MicRecorder) Start(deviceID int) error {
 	m.mu.Lock()
 	if m.recording {
 		m.mu.Unlock()
@@ -102,6 +103,11 @@ func (m *MicRecorder) Start() error {
 	if numDevs == 0 {
 		m.mu.Unlock()
 		return fmt.Errorf("mikrofon tidak ditemukan di Windows")
+	}
+
+	dev := waveMapper
+	if deviceID >= 0 && deviceID < int(numDevs) {
+		dev = uintptr(deviceID)
 	}
 
 	wfx := waveFormatEx{
@@ -117,7 +123,7 @@ func (m *MicRecorder) Start() error {
 	var hWaveIn uintptr
 	r, _, _ := procWaveInOpen.Call(
 		uintptr(unsafe.Pointer(&hWaveIn)),
-		waveMapper,
+		dev,
 		uintptr(unsafe.Pointer(&wfx)),
 		0, 0, 0, // CALLBACK_NULL
 	)
@@ -128,6 +134,7 @@ func (m *MicRecorder) Start() error {
 
 	m.recording = true
 	m.pcm = make([]byte, 0, sampleRate*2*4)
+	m.lastWav = nil
 	m.currentLevel = 0
 	m.peakLevel = 0
 	stopCh := make(chan struct{})
@@ -250,11 +257,35 @@ func (m *MicRecorder) StopAndSaveWAV() (string, float64, float64, error) {
 	}
 
 	durationSec := float64(len(pcmCopy)) / float64(sampleRate*2)
+	wavBytes := buildWAVBytes(pcmCopy)
+
+	m.mu.Lock()
+	m.lastWav = wavBytes
+	m.pcm = nil
+	m.mu.Unlock()
+
 	wavPath := filepath.Join(m.wavDir, "last_practice.wav")
-	if err := writeWAVFile(wavPath, pcmCopy); err != nil {
+	if err := os.WriteFile(wavPath, wavBytes, 0600); err != nil {
 		return "", durationSec, peak, err
 	}
 	return wavPath, durationSec, peak, nil
+}
+
+func (m *MicRecorder) GetLastWAV() []byte {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.lastWav) == 0 {
+		return nil
+	}
+	out := make([]byte, len(m.lastWav))
+	copy(out, m.lastWav)
+	return out
+}
+
+func (m *MicRecorder) ClearLastWAV() {
+	m.mu.Lock()
+	m.lastWav = nil
+	m.mu.Unlock()
 }
 
 func computeRMS(pcm []byte) float64 {
@@ -277,34 +308,24 @@ func computeRMS(pcm []byte) float64 {
 	return scaled
 }
 
-func writeWAVFile(path string, pcm []byte) error {
-	f, err := os.Create(path)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-
+func buildWAVBytes(pcm []byte) []byte {
 	dataSize := uint32(len(pcm))
 	fileSize := 36 + dataSize
 
-	header := make([]byte, 44)
-	copy(header[0:4], "RIFF")
-	binary.LittleEndian.PutUint32(header[4:8], fileSize)
-	copy(header[8:12], "WAVE")
-	copy(header[12:16], "fmt ")
-	binary.LittleEndian.PutUint32(header[16:20], 16)
-	binary.LittleEndian.PutUint16(header[20:22], waveFormatPCM)
-	binary.LittleEndian.PutUint16(header[22:24], numChannels)
-	binary.LittleEndian.PutUint32(header[24:28], sampleRate)
-	binary.LittleEndian.PutUint32(header[28:32], sampleRate*numChannels*(bitsPerSample/8))
-	binary.LittleEndian.PutUint16(header[32:34], numChannels*(bitsPerSample/8))
-	binary.LittleEndian.PutUint16(header[34:36], bitsPerSample)
-	copy(header[36:40], "data")
-	binary.LittleEndian.PutUint32(header[40:44], dataSize)
-
-	if _, err := f.Write(header); err != nil {
-		return err
-	}
-	_, err = f.Write(pcm)
-	return err
+	buf := make([]byte, 44+len(pcm))
+	copy(buf[0:4], "RIFF")
+	binary.LittleEndian.PutUint32(buf[4:8], fileSize)
+	copy(buf[8:12], "WAVE")
+	copy(buf[12:16], "fmt ")
+	binary.LittleEndian.PutUint32(buf[16:20], 16)
+	binary.LittleEndian.PutUint16(buf[20:22], waveFormatPCM)
+	binary.LittleEndian.PutUint16(buf[22:24], numChannels)
+	binary.LittleEndian.PutUint32(buf[24:28], sampleRate)
+	binary.LittleEndian.PutUint32(buf[28:32], sampleRate*numChannels*(bitsPerSample/8))
+	binary.LittleEndian.PutUint16(buf[32:34], numChannels*(bitsPerSample/8))
+	binary.LittleEndian.PutUint16(buf[34:36], bitsPerSample)
+	copy(buf[36:40], "data")
+	binary.LittleEndian.PutUint32(buf[40:44], dataSize)
+	copy(buf[44:], pcm)
+	return buf
 }

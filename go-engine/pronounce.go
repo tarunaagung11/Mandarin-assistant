@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 	"unicode"
 )
 
@@ -28,6 +29,7 @@ type PracticeResult struct {
 	Verdict      string         `json:"verdict"` // "benar", "hampir", "coba_lagi", "kosong"
 	Message      string         `json:"message"`
 	Chars        []CharFeedback `json:"chars"`
+	HasAudio     bool           `json:"hasAudio"`
 	Error        string         `json:"error,omitempty"`
 }
 
@@ -325,7 +327,11 @@ func runeSimilarity(a, b string) float64 {
 }
 
 func (e *Engine) handlePracticeStart(w http.ResponseWriter, r *http.Request) {
-	if err := e.mic.Start(); err != nil {
+	e.settingsMu.RLock()
+	micID := e.settings.MicDeviceID
+	e.settingsMu.RUnlock()
+
+	if err := e.mic.Start(micID); err != nil {
 		writeJSON(w, http.StatusOK, map[string]interface{}{
 			"ok":    false,
 			"error": err.Error(),
@@ -364,5 +370,39 @@ func (e *Engine) handlePracticeStop(w http.ResponseWriter, r *http.Request) {
 	defer os.Remove(wavPath)
 
 	result := e.EvaluatePronunciation(wavPath, targetHanzi, targetPinyin, peak)
+	result.HasAudio = len(e.mic.GetLastWAV()) > 0
 	writeJSON(w, http.StatusOK, result)
+}
+
+func (e *Engine) handlePracticePlayback(w http.ResponseWriter, r *http.Request) {
+	wav := e.mic.GetLastWAV()
+	if len(wav) == 0 {
+		http.Error(w, "tidak ada rekaman terakhir", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "audio/wav")
+	w.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
+	http.ServeContent(w, r, "self.wav", time.Now(), bytes.NewReader(wav))
+}
+
+func (e *Engine) handlePracticeClear(w http.ResponseWriter, r *http.Request) {
+	e.mic.ClearLastWAV()
+	writeJSON(w, http.StatusOK, map[string]bool{"cleared": true})
+}
+
+func (e *Engine) handlePracticePlaySelf(w http.ResponseWriter, r *http.Request) {
+	wav := e.mic.GetLastWAV()
+	if len(wav) == 0 {
+		writeJSON(w, http.StatusOK, map[string]interface{}{"ok": false, "error": "tidak ada rekaman terakhir"})
+		return
+	}
+	e.settingsMu.RLock()
+	outID := e.settings.OutputDeviceID
+	e.settingsMu.RUnlock()
+
+	if err := e.player.PlayWAV(outID, wav); err != nil {
+		writeJSON(w, http.StatusOK, map[string]interface{}{"ok": false, "error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true})
 }
