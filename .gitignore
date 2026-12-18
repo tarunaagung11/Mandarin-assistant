@@ -1,0 +1,9 @@
+/dist/
+/rust-app/target/
+*.exe
+*.dll
+*.onnx
+*.pdb
+*.log
+*.wav
+*.mp3

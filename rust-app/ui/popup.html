@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<style>
+  :root {
+    --surface: rgba(17, 19, 24, 0.96);
+    --surface-btn: rgba(255, 255, 255, 0.05);
+    --surface-btn-hover: rgba(255, 255, 255, 0.10);
+    --border: rgba(255, 255, 255, 0.09);
+    --border-strong: rgba(255, 255, 255, 0.16);
+    --text-primary: #f4f5f7;
+    --text-secondary: #a1a8b8;
+    --text-muted: #71788a;
+    --accent: #e5484d;
+    --t1: #ff7b72;
+    --t2: #3fb950;
+    --t3: #58a6ff;
+    --t4: #d2a8ff;
+    --t0: #9ba3b4;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    background: #13151a !important;
+    font-family: "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    overflow: hidden;
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+
+  ::selection {
+    background: rgba(229, 72, 77, 0.35);
+    color: #ffffff;
+  }
+
+  .hud-shell {
+    padding: 0;
+  }
+
+  .hud {
+    background: #13151a;
+    border: none;
+    border-radius: 0;
+    padding: 13px 15px 12px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+
+  @keyframes hud-in {
+    from { opacity: 0.72; transform: translateY(3px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .hud-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-bottom: 9px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    cursor: grab;
+  }
+  .hud-header:active { cursor: grabbing; }
+
+  .lang-pill {
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: #f4f5f7;
+    background: rgba(229, 72, 77, 0.16);
+    border: 1px solid rgba(229, 72, 77, 0.32);
+    padding: 2px 7px;
+    border-radius: 6px;
+    flex-shrink: 0;
+  }
+
+  .source-word {
+    flex: 1;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .icon-btn {
+    width: 24px;
+    height: 24px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+  }
+  .icon-btn:hover {
+    background: var(--surface-btn-hover);
+    color: var(--text-primary);
+  }
+  .icon-btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  .icon-btn.pinned {
+    color: #fbbf24;
+    background: rgba(251, 191, 36, 0.12);
+    border-color: rgba(251, 191, 36, 0.28);
+  }
+
+  .result-body {
+    padding: 10px 0 11px;
+    min-height: 62px;
+  }
+
+  .hanzi {
+    font-size: 27px;
+    font-weight: 700;
+    font-family: "Microsoft YaHei UI", "Segoe UI", sans-serif;
+    line-height: 1.2;
+    letter-spacing: 0.01em;
+    color: var(--text-primary);
+    user-select: text;
+    word-break: break-word;
+  }
+  .hanzi.long { font-size: 20px; }
+
+  .pinyin {
+    margin-top: 4px;
+    font-size: 14.5px;
+    font-weight: 600;
+    line-height: 1.35;
+    user-select: text;
+    word-break: break-word;
+  }
+  .t1 { color: var(--t1); }
+  .t2 { color: var(--t2); }
+  .t3 { color: var(--t3); }
+  .t4 { color: var(--t4); }
+  .t0 { color: var(--t0); }
+
+  .skeleton-wrap { display: none; padding-top: 2px; }
+  .skeleton-wrap.active { display: block; }
+  .skel {
+    border-radius: 6px;
+    background: linear-gradient(90deg, rgba(255,255,255,0.05) 25%, rgba(255,255,255,0.11) 50%, rgba(255,255,255,0.05) 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.2s infinite linear;
+  }
+  .skel-hanzi { height: 26px; width: 48%; }
+  .skel-pinyin { height: 14px; width: 68%; margin-top: 9px; }
+  @keyframes shimmer {
+    from { background-position: 200% 0; }
+    to { background-position: -200% 0; }
+  }
+
+  .error-msg {
+    display: none;
+    font-size: 12px;
+    color: #fbbf24;
+    line-height: 1.4;
+    padding-top: 4px;
+  }
+
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .act-btn {
+    height: 30px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: var(--surface-btn);
+    color: var(--text-primary);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 0 10px;
+    font-size: 12px;
+    font-weight: 500;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background 140ms ease, border-color 140ms ease, transform 100ms ease;
+  }
+  .act-btn:hover:not(:disabled) {
+    background: var(--surface-btn-hover);
+    border-color: var(--border-strong);
+  }
+  .act-btn:active:not(:disabled) { transform: scale(0.98); }
+  .act-btn:disabled { opacity: 0.38; cursor: default; }
+  .act-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .act-btn.primary {
+    background: rgba(229, 72, 77, 0.16);
+    border-color: rgba(229, 72, 77, 0.36);
+    color: #ffd6d7;
+  }
+  .act-btn.primary:hover:not(:disabled) {
+    background: rgba(229, 72, 77, 0.25);
+    border-color: rgba(229, 72, 77, 0.55);
+  }
+  .act-btn.icon-only { padding: 0 8px; }
+  .act-btn.saved {
+    background: rgba(63, 185, 80, 0.14);
+    border-color: rgba(63, 185, 80, 0.34);
+    color: #8ce99a;
+  }
+  .act-btn.recording {
+    background: rgba(229, 72, 77, 0.22);
+    border-color: rgba(229, 72, 77, 0.58);
+    color: #ffd6d7;
+  }
+
+  .practice-panel {
+    display: none;
+    margin-top: 10px;
+    padding: 9px 10px;
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+  }
+  .practice-panel.active { display: block; }
+  .rec-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .rec-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex-shrink: 0;
+    animation: pulse-rec 1s infinite ease-in-out;
+  }
+  @keyframes pulse-rec {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(0.85); }
+  }
+  .rec-label { font-size: 12px; color: var(--text-primary); font-weight: 500; }
+  .meter-track {
+    flex: 1;
+    height: 5px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .meter-fill {
+    height: 100%;
+    width: 6%;
+    background: var(--accent);
+    border-radius: 99px;
+    transition: width 75ms linear;
+  }
+  .stop-btn {
+    height: 24px;
+    padding: 0 9px;
+    border-radius: 6px;
+    border: 1px solid rgba(229, 72, 77, 0.45);
+    background: rgba(229, 72, 77, 0.18);
+    color: #ffd6d7;
+    font-size: 11px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+  }
+  .stop-btn:hover { background: rgba(229, 72, 77, 0.30); }
+
+  .score-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .verdict-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 6px;
+  }
+  .verdict-pill.benar { background: rgba(63, 185, 80, 0.16); color: #8ce99a; border: 1px solid rgba(63, 185, 80, 0.34); }
+  .verdict-pill.hampir { background: rgba(251, 191, 36, 0.15); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.32); }
+  .verdict-pill.coba_lagi, .verdict-pill.kosong { background: rgba(229, 72, 77, 0.16); color: #fda4af; border: 1px solid rgba(229, 72, 77, 0.34); }
+  .char-badges { display: flex; gap: 3px; flex-wrap: wrap; }
+  .ch-ok { color: #4ade80; font-weight: 700; font-size: 14px; font-family: "Microsoft YaHei UI", sans-serif; }
+  .ch-miss { color: #ff7b72; font-weight: 700; font-size: 14px; font-family: "Microsoft YaHei UI", sans-serif; text-decoration: underline wavy rgba(255,123,114,0.65); }
+  .heard-line { margin-top: 5px; font-size: 11.5px; color: var(--text-secondary); }
+  .feedback-msg { margin-top: 3px; font-size: 11.5px; color: var(--text-muted); line-height: 1.35; }
+
+  .tone-bar {
+    margin-top: 9px;
+    padding-top: 7px;
+    border-top: 1px solid rgba(255, 255, 255, 0.05);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 10.5px;
+    color: var(--text-muted);
+  }
+  .tone-item { display: inline-flex; align-items: center; gap: 4px; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; }
+  .d1 { background: var(--t1); }
+  .d2 { background: var(--t2); }
+  .d3 { background: var(--t3); }
+  .d4 { background: var(--t4); }
+
+  svg {
+    width: 14px;
+    height: 14px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex-shrink: 0;
+  }
+</style>
+</head>
+<body>
+  <div class="hud-shell">
+    <div class="hud" id="card">
+      <div class="hud-header" id="dragHeader">
+        <span class="lang-pill" id="langBadge">ID → 中文</span>
+        <span class="source-word" id="sourceText">Siap menerjemahkan</span>
+        <button class="icon-btn" id="pinBtn" title="Sematkan overlay" aria-label="Sematkan">
+          <svg viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+        </button>
+        <button class="icon-btn" id="closeBtn" title="Tutup" aria-label="Tutup">
+          <svg viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="result-body">
+        <div class="skeleton-wrap" id="skeletonWrap">
+          <div class="skel skel-hanzi"></div>
+          <div class="skel skel-pinyin"></div>
+        </div>
+        <div class="hanzi" id="hanziText"></div>
+        <div class="pinyin" id="pinyinText"></div>
+        <div class="error-msg" id="errorText"></div>
+      </div>
+
+      <div class="toolbar">
+        <button class="act-btn primary" id="speakNormalBtn" disabled>
+          <svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          <span>Dengar</span>
+        </button>
+        <button class="act-btn" id="speakSlowBtn" disabled title="Putar lebih pelan (0.7x)">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+          <span>0.7x</span>
+        </button>
+        <button class="act-btn" id="practiceBtn" disabled title="Latih pengucapan lewat mikrofon">
+          <svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+          <span id="practiceBtnLabel">Latih</span>
+        </button>
+        <button class="act-btn" id="saveBtn" disabled>
+          <svg viewBox="0 0 24 24"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+          <span id="saveLabel">Simpan</span>
+        </button>
+        <button class="act-btn icon-only" id="copyBtn" disabled title="Salin Hanzi &amp; Pinyin" aria-label="Salin">
+          <svg id="copyIcon" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        </button>
+      </div>
+
+      <div class="practice-panel" id="practicePanel">
+        <div class="rec-row" id="recRow" style="display:none;">
+          <span class="rec-dot"></span>
+          <span class="rec-label">Ucapkan...</span>
+          <div class="meter-track"><div class="meter-fill" id="meterFill"></div></div>
+          <button class="stop-btn" id="stopRecBtn">Selesai</button>
+        </div>
+        <div id="practiceResultBox" style="display:none;">
+          <div class="score-top">
+            <span class="verdict-pill" id="verdictPill"></span>
+            <div class="char-badges" id="charBadges"></div>
+          </div>
+          <div class="heard-line" id="heardLine"></div>
+          <div class="feedback-msg" id="feedbackMsg"></div>
+        </div>
+      </div>
+
+      <div class="tone-bar">
+        <span class="tone-item"><i class="dot d1"></i>1̄ datar</span>
+        <span class="tone-item"><i class="dot d2"></i>2́ naik</span>
+        <span class="tone-item"><i class="dot d3"></i>3̌ turun-naik</span>
+        <span class="tone-item"><i class="dot d4"></i>4̀ turun</span>
+      </div>
+    </div>
+  </div>
+
+<script>
+  let API_BASE = "http://127.0.0.1:18765";
+  let currentResult = null;
+  let isPinned = false;
+  let autoSpeak = false;
+  let hideTimer = null;
+  let mouseInside = false;
+  let audioEl = new Audio();
+  let reqSeq = 0;
+  let isRecording = false;
+  let levelTimer = null;
+  let autoStopTimer = null;
+
+  function postIpc(msg) {
+    if (window.ipc && window.ipc.postMessage) window.ipc.postMessage(msg);
+  }
+
+  window.__initEngine = function(port) {
+    API_BASE = "http://127.0.0.1:" + port;
+  };
+
+  window.__setAutoSpeak = function(val) {
+    autoSpeak = !!val;
+  };
+
+  function scheduleHide(ms) {
+    clearTimeout(hideTimer);
+    if (!isPinned && !mouseInside) {
+      hideTimer = setTimeout(() => {
+        if (!isPinned && !mouseInside) postIpc("hide_popup");
+      }, ms);
+    }
+  }
+
+  const card = document.getElementById("card");
+  function syncPopupHeight() {
+    const h = Math.ceil(card.getBoundingClientRect().height);
+    if (h > 80) postIpc("resize_popup:" + h);
+  }
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(syncPopupHeight).observe(card);
+  }
+  card.addEventListener("mouseenter", () => {
+    mouseInside = true;
+    clearTimeout(hideTimer);
+  });
+  card.addEventListener("mouseleave", () => {
+    mouseInside = false;
+    // Rust smart cursor-distance tracker handles quick auto-dismiss when moving away
+  });
+
+  document.getElementById("dragHeader").addEventListener("mousedown", (e) => {
+    if (e.target.closest("button")) return;
+    postIpc("drag_popup");
+  });
+
+  document.getElementById("pinBtn").addEventListener("click", () => {
+    isPinned = !isPinned;
+    document.getElementById("pinBtn").classList.toggle("pinned", isPinned);
+    postIpc("pin_popup:" + isPinned);
+    if (isPinned) clearTimeout(hideTimer);
+  });
+
+  document.getElementById("closeBtn").addEventListener("click", () => {
+    isPinned = false;
+    document.getElementById("pinBtn").classList.remove("pinned");
+    postIpc("pin_popup:false");
+    clearTimeout(hideTimer);
+    postIpc("hide_popup");
+  });
+
+  function playMandarin(speed) {
+    if (!currentResult || !currentResult.hanzi) return;
+    audioEl.pause();
+    audioEl = new Audio(API_BASE + "/api/audio?text=" + encodeURIComponent(currentResult.hanzi));
+    audioEl.playbackRate = speed;
+    audioEl.play().catch(() => {});
+  }
+
+  document.getElementById("speakNormalBtn").addEventListener("click", () => playMandarin(1.0));
+  document.getElementById("speakSlowBtn").addEventListener("click", () => playMandarin(0.7));
+
+  function resetPracticeUI() {
+    clearInterval(levelTimer);
+    clearTimeout(autoStopTimer);
+    isRecording = false;
+    document.getElementById("practiceBtn").classList.remove("recording");
+    document.getElementById("practiceBtnLabel").textContent = "Latih";
+    document.getElementById("practicePanel").classList.remove("active");
+    document.getElementById("recRow").style.display = "none";
+    document.getElementById("practiceResultBox").style.display = "none";
+  }
+
+  async function startPractice() {
+    if (!currentResult || !currentResult.hanzi) return;
+    if (isRecording) {
+      stopPractice();
+      return;
+    }
+
+    // Auto-pin popup while practicing so it stays open while speaking
+    if (!isPinned) {
+      isPinned = true;
+      document.getElementById("pinBtn").classList.add("pinned");
+      postIpc("pin_popup:true");
+      clearTimeout(hideTimer);
+    }
+
+    const panel = document.getElementById("practicePanel");
+    panel.classList.add("active");
+    document.getElementById("practiceResultBox").style.display = "none";
+    document.getElementById("recRow").style.display = "flex";
+    document.getElementById("meterFill").style.width = "8%";
+
+    try {
+      const resp = await fetch(API_BASE + "/api/practice/start", { method: "POST" });
+      const data = await resp.json();
+      if (!data.ok) {
+        showPracticeError(data.error || "Gagal membuka mikrofon.");
+        return;
+      }
+      isRecording = true;
+      document.getElementById("practiceBtn").classList.add("recording");
+      document.getElementById("practiceBtnLabel").textContent = "Stop";
+
+      clearInterval(levelTimer);
+      levelTimer = setInterval(async () => {
+        if (!isRecording) return;
+        try {
+          const r = await fetch(API_BASE + "/api/practice/level");
+          const st = await r.json();
+          const pct = Math.max(8, Math.min(100, Math.round((st.level || 0) * 100)));
+          document.getElementById("meterFill").style.width = pct + "%";
+        } catch {}
+      }, 85);
+
+      clearTimeout(autoStopTimer);
+      autoStopTimer = setTimeout(() => {
+        if (isRecording) stopPractice();
+      }, 5000);
+    } catch {
+      showPracticeError("Engine lokal tidak merespons.");
+    }
+  }
+
+  async function stopPractice() {
+    if (!isRecording || !currentResult) return;
+    isRecording = false;
+    clearInterval(levelTimer);
+    clearTimeout(autoStopTimer);
+    document.getElementById("practiceBtn").classList.remove("recording");
+    document.getElementById("practiceBtnLabel").textContent = "Latih";
+    document.getElementById("recRow").style.display = "none";
+
+    const box = document.getElementById("practiceResultBox");
+    box.style.display = "block";
+    const pill = document.getElementById("verdictPill");
+    pill.className = "verdict-pill hampir";
+    pill.textContent = "Memeriksa...";
+    document.getElementById("charBadges").innerHTML = "";
+    document.getElementById("heardLine").textContent = "";
+    document.getElementById("feedbackMsg").textContent = "";
+
+    try {
+      const url = API_BASE + "/api/practice/stop?targetHanzi=" +
+        encodeURIComponent(currentResult.hanzi) +
+        "&targetPinyin=" + encodeURIComponent(currentResult.pinyin || "");
+      const resp = await fetch(url, { method: "POST" });
+      const res = await resp.json();
+      if (res.error) {
+        showPracticeError(res.error);
+        return;
+      }
+
+      const v = res.verdict || "coba_lagi";
+      pill.className = "verdict-pill " + v;
+      if (v === "benar") pill.textContent = "Benar · " + res.score + "%";
+      else if (v === "hampir") pill.textContent = "Hampir · " + res.score + "%";
+      else if (v === "kosong") pill.textContent = "Tidak Terdengar";
+      else pill.textContent = "Coba Lagi · " + res.score + "%";
+
+      const charsEl = document.getElementById("charBadges");
+      charsEl.innerHTML = "";
+      if (res.chars && res.chars.length) {
+        res.chars.forEach(c => {
+          const sp = document.createElement("span");
+          sp.className = c.matched ? "ch-ok" : "ch-miss";
+          sp.textContent = c.char;
+          charsEl.appendChild(sp);
+        });
+      }
+
+      const heardEl = document.getElementById("heardLine");
+      if (res.spokenHanzi) {
+        heardEl.textContent = "Terdengar: " + res.spokenHanzi + (res.spokenPinyin ? " (" + res.spokenPinyin + ")" : "");
+      } else {
+        heardEl.textContent = "";
+      }
+      document.getElementById("feedbackMsg").textContent = res.message || "";
+    } catch {
+      showPracticeError("Gagal memeriksa pengucapan.");
+    }
+  }
+
+  function showPracticeError(msg) {
+    isRecording = false;
+    clearInterval(levelTimer);
+    clearTimeout(autoStopTimer);
+    document.getElementById("practiceBtn").classList.remove("recording");
+    document.getElementById("practiceBtnLabel").textContent = "Latih";
+    document.getElementById("recRow").style.display = "none";
+    document.getElementById("practiceResultBox").style.display = "block";
+    const pill = document.getElementById("verdictPill");
+    pill.className = "verdict-pill coba_lagi";
+    pill.textContent = "Mikrofon";
+    document.getElementById("charBadges").innerHTML = "";
+    document.getElementById("heardLine").textContent = "";
+    document.getElementById("feedbackMsg").textContent = msg;
+  }
+
+  document.getElementById("practiceBtn").addEventListener("click", startPractice);
+  document.getElementById("stopRecBtn").addEventListener("click", stopPractice);
+
+  document.getElementById("saveBtn").addEventListener("click", async () => {
+    if (!currentResult || !currentResult.hanzi) return;
+    const btn = document.getElementById("saveBtn");
+    const label = document.getElementById("saveLabel");
+    try {
+      const res = await fetch(API_BASE + "/api/vocab", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sourceText: currentResult.sourceText,
+          sourceLang: currentResult.detectedLanguage,
+          hanzi: currentResult.hanzi,
+          pinyin: currentResult.pinyin
+        })
+      });
+      const data = await res.json();
+      btn.classList.add("saved");
+      label.textContent = data.saved ? "Tersimpan" : "Sudah ada";
+      postIpc("vocab_changed");
+    } catch {}
+  });
+
+  document.getElementById("copyBtn").addEventListener("click", () => {
+    if (!currentResult || !currentResult.hanzi) return;
+    const txt = currentResult.hanzi + " (" + currentResult.pinyin + ")";
+    navigator.clipboard.writeText(txt).catch(() => {});
+    const btn = document.getElementById("copyBtn");
+    btn.classList.add("saved");
+    setTimeout(() => btn.classList.remove("saved"), 1000);
+  });
+
+  window.__translateWord = async function(text) {
+    const seq = ++reqSeq;
+    currentResult = null;
+    resetPracticeUI();
+    document.getElementById("sourceText").textContent = text;
+    document.getElementById("langBadge").textContent = "... → 中文";
+    document.getElementById("skeletonWrap").classList.add("active");
+    document.getElementById("hanziText").textContent = "";
+    document.getElementById("pinyinText").innerHTML = "";
+    document.getElementById("errorText").style.display = "none";
+
+    const saveBtn = document.getElementById("saveBtn");
+    saveBtn.classList.remove("saved");
+    document.getElementById("saveLabel").textContent = "Simpan";
+
+    ["speakNormalBtn", "speakSlowBtn", "practiceBtn", "saveBtn", "copyBtn"].forEach(id => {
+      document.getElementById(id).disabled = true;
+    });
+    scheduleHide(7000);
+
+    try {
+      const resp = await fetch(API_BASE + "/api/translate?text=" + encodeURIComponent(text));
+      const data = await resp.json();
+      if (seq !== reqSeq) return;
+
+      document.getElementById("skeletonWrap").classList.remove("active");
+
+      if (data.error) {
+        const errEl = document.getElementById("errorText");
+        errEl.textContent = data.error;
+        errEl.style.display = "block";
+        scheduleHide(4000);
+        return;
+      }
+
+      currentResult = data;
+      document.getElementById("langBadge").textContent = (data.detectedLanguage || "AUTO") + " → 中文";
+      const hanziEl = document.getElementById("hanziText");
+      hanziEl.className = "hanzi" + (data.hanzi.length > 14 ? " long" : "");
+      hanziEl.textContent = data.hanzi;
+
+      const pyEl = document.getElementById("pinyinText");
+      pyEl.innerHTML = "";
+      if (data.syllables && data.syllables.length > 0) {
+        data.syllables.forEach((s, idx) => {
+          const span = document.createElement("span");
+          span.className = "t" + (s.tone || 0);
+          span.textContent = s.text + (idx < data.syllables.length - 1 ? " " : "");
+          pyEl.appendChild(span);
+        });
+      } else {
+        pyEl.textContent = data.pinyin || "";
+      }
+
+      ["speakNormalBtn", "speakSlowBtn", "practiceBtn", "saveBtn", "copyBtn"].forEach(id => {
+        document.getElementById(id).disabled = false;
+      });
+
+      if (autoSpeak) playMandarin(1.0);
+      scheduleHide(14000);
+    } catch {
+      if (seq !== reqSeq) return;
+      document.getElementById("skeletonWrap").classList.remove("active");
+      const errEl = document.getElementById("errorText");
+      errEl.textContent = "Engine lokal tidak merespons. Pastikan mandarin-engine.exe berjalan.";
+      errEl.style.display = "block";
+    }
+  };
+</script>
+</body>
+</html>

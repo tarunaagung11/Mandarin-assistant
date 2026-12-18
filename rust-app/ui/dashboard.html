@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<style>
+  :root {
+    --bg: #111318;
+    --panel: #171a21;
+    --panel-hover: #1f232d;
+    --input: #0d0f14;
+    --border: rgba(255, 255, 255, 0.08);
+    --border-strong: rgba(255, 255, 255, 0.15);
+    --text-primary: #f4f5f7;
+    --text-secondary: #a1a8b8;
+    --text-muted: #71788a;
+    --accent: #e5484d;
+    --accent-hover: #f2555a;
+    --safe: #3fb950;
+    --t1: #ff7b72;
+    --t2: #3fb950;
+    --t3: #58a6ff;
+    --t4: #d2a8ff;
+    --t0: #9ba3b4;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body {
+    background: var(--bg);
+    color: var(--text-primary);
+    font-family: "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    height: 100vh;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection {
+    background: rgba(229, 72, 77, 0.35);
+    color: #fff;
+  }
+
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 99px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.24); }
+
+  .app {
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    padding: 16px 18px 14px;
+    gap: 14px;
+  }
+
+  /* Top status header */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .brand-mark {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    background: var(--accent);
+    color: #ffffff;
+    font-family: "Microsoft YaHei UI", sans-serif;
+    font-weight: 700;
+    font-size: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .brand h1 {
+    font-size: 15.5px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    line-height: 1.2;
+  }
+  .brand p {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    margin-top: 1px;
+  }
+
+  .power-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 32px;
+    padding: 0 12px;
+    border-radius: 99px;
+    font-size: 12px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    background: rgba(63, 185, 80, 0.14);
+    border: 1px solid rgba(63, 185, 80, 0.36);
+    color: #8ce99a;
+    transition: background 150ms ease, border-color 150ms ease, color 150ms ease, transform 100ms ease;
+  }
+  .power-btn:hover {
+    background: rgba(63, 185, 80, 0.22);
+    border-color: rgba(63, 185, 80, 0.52);
+  }
+  .power-btn:active { transform: scale(0.97); }
+  .power-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .power-btn .dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--safe);
+  }
+  .power-btn.off {
+    background: rgba(255, 255, 255, 0.05);
+    border-color: var(--border-strong);
+    color: var(--text-secondary);
+  }
+  .power-btn.off:hover {
+    background: rgba(255, 255, 255, 0.09);
+    color: var(--text-primary);
+  }
+  .power-btn.off .dot { background: var(--text-muted); }
+  .power-btn.paused {
+    background: rgba(251, 191, 36, 0.12);
+    border-color: rgba(251, 191, 36, 0.34);
+    color: #fde68a;
+  }
+  .power-btn.paused .dot { background: #fbbf24; }
+
+  .controls.is-off {
+    opacity: 0.52;
+    transition: opacity 160ms ease;
+  }
+  .toggles-col {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  /* Quick Translate */
+  .translate-zone {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+  }
+  .input-row {
+    display: flex;
+    gap: 8px;
+  }
+  .text-input {
+    flex: 1;
+    height: 36px;
+    background: var(--input);
+    color: var(--text-primary);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0 11px;
+    font-size: 13px;
+    font-family: inherit;
+    outline: none;
+    transition: border-color 140ms ease;
+  }
+  .text-input::placeholder { color: var(--text-muted); }
+  .text-input:focus { border-color: var(--accent); }
+
+  .btn-primary {
+    height: 36px;
+    background: var(--accent);
+    color: #ffffff;
+    border: none;
+    border-radius: 8px;
+    padding: 0 14px;
+    font-size: 12.5px;
+    font-weight: 600;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background 140ms ease, transform 100ms ease;
+  }
+  .btn-primary:hover { background: var(--accent-hover); }
+  .btn-primary:active { transform: scale(0.98); }
+  .btn-primary:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
+
+  .quick-result {
+    margin-top: 11px;
+    padding-top: 11px;
+    border-top: 1px solid var(--border);
+    display: none;
+  }
+  .q-hanzi {
+    font-size: 24px;
+    font-weight: 700;
+    font-family: "Microsoft YaHei UI", sans-serif;
+    line-height: 1.25;
+  }
+  .q-pinyin {
+    font-size: 14px;
+    font-weight: 600;
+    margin: 3px 0 10px;
+  }
+  .t1 { color: var(--t1); } .t2 { color: var(--t2); } .t3 { color: var(--t3); } .t4 { color: var(--t4); } .t0 { color: var(--t0); }
+
+  .btn-row { display: flex; gap: 6px; align-items: center; }
+  .act-btn {
+    height: 30px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-primary);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 0 10px;
+    font-size: 12px;
+    font-weight: 500;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background 140ms ease, border-color 140ms ease;
+  }
+  .act-btn:hover { background: rgba(255, 255, 255, 0.10); border-color: var(--border-strong); }
+  .act-btn.icon-only { padding: 0 7px; }
+  .act-btn.saved {
+    background: rgba(63, 185, 80, 0.14);
+    border-color: rgba(63, 185, 80, 0.34);
+    color: #8ce99a;
+  }
+  .act-btn.recording {
+    background: rgba(229, 72, 77, 0.22);
+    border-color: rgba(229, 72, 77, 0.58);
+    color: #ffd6d7;
+  }
+
+  .practice-bar {
+    display: none;
+    background: var(--panel);
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    padding: 11px 13px;
+  }
+  .practice-bar.active { display: block; }
+  .p-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .p-target {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+  }
+  .p-target strong { font-size: 17px; font-family: "Microsoft YaHei UI", sans-serif; }
+  .p-target span { font-size: 12.5px; color: #93c5fd; }
+  .rec-row { display: flex; align-items: center; gap: 8px; }
+  .rec-dot {
+    width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex-shrink: 0;
+    animation: pulse-rec 1s infinite ease-in-out;
+  }
+  @keyframes pulse-rec {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(0.85); }
+  }
+  .meter-track { flex: 1; height: 6px; background: rgba(255,255,255,0.08); border-radius: 99px; overflow: hidden; }
+  .meter-fill { height: 100%; width: 6%; background: var(--accent); border-radius: 99px; transition: width 75ms linear; }
+  .verdict-pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 6px;
+  }
+  .verdict-pill.benar { background: rgba(63, 185, 80, 0.16); color: #8ce99a; border: 1px solid rgba(63, 185, 80, 0.34); }
+  .verdict-pill.hampir { background: rgba(251, 191, 36, 0.15); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.32); }
+  .verdict-pill.coba_lagi, .verdict-pill.kosong { background: rgba(229, 72, 77, 0.16); color: #fda4af; border: 1px solid rgba(229, 72, 77, 0.34); }
+  .ch-ok { color: #4ade80; font-weight: 700; font-size: 15px; font-family: "Microsoft YaHei UI", sans-serif; }
+  .ch-miss { color: #ff7b72; font-weight: 700; font-size: 15px; font-family: "Microsoft YaHei UI", sans-serif; text-decoration: underline wavy rgba(255,123,114,0.65); }
+  .p-meta { font-size: 11.5px; color: var(--text-secondary); margin-top: 5px; }
+  .p-msg { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
+
+  /* Controls Strip */
+  .controls {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+  }
+  .seg-group {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    background: var(--input);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 3px;
+    gap: 3px;
+  }
+  .seg-btn {
+    height: 29px;
+    background: transparent;
+    border: none;
+    border-radius: 6px;
+    color: var(--text-secondary);
+    font-size: 11.5px;
+    font-weight: 500;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background 140ms ease, color 140ms ease;
+  }
+  .seg-btn:hover { color: var(--text-primary); }
+  .seg-btn.active {
+    background: var(--panel-hover);
+    color: var(--text-primary);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  }
+
+  .ctrl-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .toggle-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    cursor: pointer;
+  }
+  .toggle-label input { accent-color: var(--accent); cursor: pointer; }
+
+  .shield-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    color: #8ce99a;
+    background: rgba(63, 185, 80, 0.08);
+    border: 1px solid rgba(63, 185, 80, 0.22);
+    padding: 3px 8px;
+    border-radius: 6px;
+  }
+
+  .hint-line {
+    font-size: 11.5px;
+    color: var(--text-muted);
+    line-height: 1.45;
+  }
+  .hint-line kbd {
+    background: var(--input);
+    border: 1px solid var(--border-strong);
+    border-radius: 4px;
+    padding: 1px 5px;
+    font-size: 10.5px;
+    color: var(--text-primary);
+    font-family: inherit;
+  }
+
+  /* Vocabulary Section */
+  .vocab-section {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .vocab-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .vocab-header h2 {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+  .search-wrap {
+    position: relative;
+    width: 175px;
+  }
+  .search-wrap svg {
+    position: absolute;
+    left: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-muted);
+    pointer-events: none;
+  }
+  .search-input {
+    width: 100%;
+    height: 28px;
+    background: var(--panel);
+    color: var(--text-primary);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 0 8px 0 26px;
+    font-size: 12px;
+    font-family: inherit;
+    outline: none;
+  }
+  .search-input:focus { border-color: var(--accent); }
+
+  .vocab-list {
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-right: 2px;
+  }
+  .vocab-row {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 9px 11px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    transition: border-color 140ms ease;
+  }
+  .vocab-row:hover { border-color: var(--border-strong); }
+  .v-main { min-width: 0; }
+  .v-top { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .v-hanzi { font-size: 16.5px; font-weight: 700; font-family: "Microsoft YaHei UI", sans-serif; }
+  .v-pinyin { font-size: 12.5px; color: #93c5fd; font-weight: 500; }
+  .v-src { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+
+  .empty-state {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 20px;
+    color: var(--text-muted);
+    font-size: 12px;
+    line-height: 1.5;
+    background: var(--panel);
+    border: 1px dashed var(--border);
+    border-radius: 10px;
+  }
+
+  svg {
+    width: 14px;
+    height: 14px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex-shrink: 0;
+  }
+</style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">中</div>
+        <div>
+          <h1>Asisten Mandarin</h1>
+          <p>Indonesia &amp; Inggris → Mandarin + Pinyin + Suara</p>
+        </div>
+      </div>
+      <button class="power-btn" id="powerBtn" role="switch" aria-checked="true" title="Aktif / Nonaktif (Shortcut: Alt + Shift + M)">
+        <svg viewBox="0 0 24 24"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+        <span class="dot"></span>
+        <span id="powerLabel">Aktif</span>
+      </button>
+    </header>
+
+    <section class="translate-zone">
+      <div class="input-row">
+        <input type="text" class="text-input" id="quickInput" placeholder="Ketik kata atau kalimat Indonesia / Inggris..." />
+        <button class="btn-primary" id="quickBtn">Terjemahkan</button>
+      </div>
+      <div class="quick-result" id="quickResult">
+        <div class="q-hanzi" id="qHanzi"></div>
+        <div class="q-pinyin" id="qPinyin"></div>
+        <div class="btn-row">
+          <button class="act-btn" id="qSpeakNormal">
+            <svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+            Dengar
+          </button>
+          <button class="act-btn" id="qSpeakSlow">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+            0.7x
+          </button>
+          <button class="act-btn" id="qPractice">
+            <svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+            Latih
+          </button>
+          <button class="act-btn" id="qSave">
+            <svg viewBox="0 0 24 24"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+            <span id="qSaveLabel">Simpan</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section class="practice-bar" id="dashPracticeBar">
+      <div class="p-head">
+        <div class="p-target">
+          <strong id="dpHanzi"></strong>
+          <span id="dpPinyin"></span>
+        </div>
+        <div class="btn-row">
+          <button class="act-btn" id="dpRetryBtn" style="height:26px;font-size:11.5px;">Ulangi</button>
+          <button class="act-btn icon-only" id="dpCloseBtn" style="height:26px;" title="Tutup" aria-label="Tutup">
+            <svg viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="rec-row" id="dpRecRow" style="display:none;">
+        <span class="rec-dot"></span>
+        <span style="font-size:12px;font-weight:500;">Ucapkan sekarang...</span>
+        <div class="meter-track"><div class="meter-fill" id="dpMeterFill"></div></div>
+        <button class="act-btn recording" id="dpStopBtn" style="height:26px;font-size:11.5px;">Selesai</button>
+      </div>
+      <div id="dpResultBox" style="display:none;">
+        <div class="btn-row" style="justify-content:space-between;">
+          <span class="verdict-pill" id="dpVerdict"></span>
+          <div class="btn-row" id="dpChars" style="gap:3px;"></div>
+        </div>
+        <div class="p-meta" id="dpHeard"></div>
+        <div class="p-msg" id="dpMsg"></div>
+      </div>
+    </section>
+
+    <section class="controls" id="controlsSection">
+      <div class="seg-group" id="modeSegment">
+        <button class="seg-btn active" data-mode="auto">Hover Otomatis</button>
+        <button class="seg-btn" data-mode="alt">Tahan Alt + Kursor</button>
+        <button class="seg-btn" data-mode="off">Hanya Blok / Alt+Q</button>
+      </div>
+
+      <div class="ctrl-footer">
+        <div class="toggles-col">
+          <label class="toggle-label">
+            <input type="checkbox" id="autoSelectCheck" checked />
+            Terjemahkan otomatis saat ngeblok kata / kalimat
+          </label>
+          <label class="toggle-label">
+            <input type="checkbox" id="autoSpeakCheck" />
+            Putar suara otomatis saat popup muncul
+          </label>
+        </div>
+        <span class="shield-tag" title="Tanpa injeksi input, tanpa hook game, otomatis jeda saat game fullscreen aktif">
+          <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+          Anti-Cheat Safe
+        </span>
+      </div>
+
+      <p class="hint-line">
+        Arahkan kursor atau <b>blok teks</b> langsung di layar (<kbd>Ctrl+C</kbd> lalu <kbd>Alt+Q</kbd> untuk PDF). Tekan <kbd>Alt+Shift+M</kbd> kapan saja untuk aktif/nonaktifkan.
+      </p>
+    </section>
+
+    <section class="vocab-section">
+      <div class="vocab-header">
+        <h2 id="vocabTitle">Kosakata Tersimpan (0)</h2>
+        <div class="search-wrap">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input type="text" class="search-input" id="vocabSearch" placeholder="Cari kosakata..." />
+        </div>
+      </div>
+      <div class="vocab-list" id="vocabList"></div>
+    </section>
+  </div>
+
+<script>
+  let API_BASE = "http://127.0.0.1:18765";
+  let quickData = null;
+  let allVocab = [];
+  let isEnabled = true;
+  let currentMode = "auto";
+  let gamePaused = false;
+  let audioEl = new Audio();
+
+  function postIpc(msg) {
+    if (window.ipc && window.ipc.postMessage) window.ipc.postMessage(msg);
+  }
+
+  window.__initEngine = function(port) {
+    API_BASE = "http://127.0.0.1:" + port;
+    window.__reloadVocab();
+  };
+
+  window.__setEnabledUI = function(val) {
+    isEnabled = !!val;
+    renderPowerState();
+  };
+
+  window.__setModeUI = function(mode) {
+    currentMode = mode;
+    document.querySelectorAll("#modeSegment .seg-btn").forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.mode === mode);
+    });
+    renderPowerState();
+  };
+
+  window.__setGamePaused = function(paused) {
+    gamePaused = !!paused;
+    renderPowerState();
+  };
+
+  function renderPowerState() {
+    const btn = document.getElementById("powerBtn");
+    const label = document.getElementById("powerLabel");
+    const controls = document.getElementById("controlsSection");
+    btn.setAttribute("aria-checked", isEnabled ? "true" : "false");
+    controls.classList.toggle("is-off", !isEnabled);
+
+    if (!isEnabled) {
+      btn.className = "power-btn off";
+      label.textContent = "Nonaktif";
+    } else if (gamePaused) {
+      btn.className = "power-btn paused";
+      label.textContent = "Jeda (Game)";
+    } else {
+      btn.className = "power-btn";
+      label.textContent = "Aktif";
+    }
+  }
+
+  document.getElementById("powerBtn").addEventListener("click", () => {
+    isEnabled = !isEnabled;
+    renderPowerState();
+    postIpc("set_enabled:" + isEnabled);
+  });
+
+  document.querySelectorAll("#modeSegment .seg-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const mode = btn.dataset.mode;
+      window.__setModeUI(mode);
+      postIpc("set_mode:" + mode);
+    });
+  });
+
+  document.getElementById("autoSelectCheck").addEventListener("change", (e) => {
+    postIpc("set_auto_select:" + e.target.checked);
+  });
+
+  document.getElementById("autoSpeakCheck").addEventListener("change", (e) => {
+    postIpc("set_auto_speak:" + e.target.checked);
+  });
+
+  function playText(hanzi, speed) {
+    audioEl.pause();
+    audioEl = new Audio(API_BASE + "/api/audio?text=" + encodeURIComponent(hanzi));
+    audioEl.playbackRate = speed;
+    audioEl.play().catch(() => {});
+  }
+
+  async function runQuickTranslate() {
+    const text = document.getElementById("quickInput").value.trim();
+    if (!text) return;
+    const box = document.getElementById("quickResult");
+    box.style.display = "block";
+    document.getElementById("qHanzi").textContent = "Menerjemahkan...";
+    document.getElementById("qPinyin").innerHTML = "";
+    const qSave = document.getElementById("qSave");
+    qSave.classList.remove("saved");
+    document.getElementById("qSaveLabel").textContent = "Simpan";
+
+    try {
+      const resp = await fetch(API_BASE + "/api/translate?text=" + encodeURIComponent(text));
+      const data = await resp.json();
+      quickData = data;
+      if (data.error) {
+        document.getElementById("qHanzi").textContent = "Gagal menerjemahkan";
+        document.getElementById("qPinyin").textContent = data.error;
+        return;
+      }
+      document.getElementById("qHanzi").textContent = data.hanzi;
+      const py = document.getElementById("qPinyin");
+      py.innerHTML = "";
+      if (data.syllables && data.syllables.length) {
+        data.syllables.forEach((s, i) => {
+          const sp = document.createElement("span");
+          sp.className = "t" + (s.tone || 0);
+          sp.textContent = s.text + (i < data.syllables.length - 1 ? " " : "");
+          py.appendChild(sp);
+        });
+      } else {
+        py.textContent = data.pinyin || "";
+      }
+    } catch {
+      document.getElementById("qHanzi").textContent = "Engine lokal tidak merespons";
+    }
+  }
+
+  document.getElementById("quickBtn").addEventListener("click", runQuickTranslate);
+  document.getElementById("quickInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") runQuickTranslate();
+  });
+  document.getElementById("qSpeakNormal").addEventListener("click", () => {
+    if (quickData && quickData.hanzi) playText(quickData.hanzi, 1.0);
+  });
+  document.getElementById("qSpeakSlow").addEventListener("click", () => {
+    if (quickData && quickData.hanzi) playText(quickData.hanzi, 0.7);
+  });
+  document.getElementById("qPractice").addEventListener("click", () => {
+    if (quickData && quickData.hanzi) startDashPractice(quickData.hanzi, quickData.pinyin || "");
+  });
+
+  let dpTarget = null;
+  let dpRecording = false;
+  let dpLevelTimer = null;
+  let dpAutoStop = null;
+
+  async function startDashPractice(hanzi, pinyin) {
+    dpTarget = { hanzi, pinyin };
+    const bar = document.getElementById("dashPracticeBar");
+    bar.classList.add("active");
+    document.getElementById("dpHanzi").textContent = hanzi;
+    document.getElementById("dpPinyin").textContent = pinyin;
+    document.getElementById("dpResultBox").style.display = "none";
+    document.getElementById("dpRecRow").style.display = "flex";
+    document.getElementById("dpMeterFill").style.width = "8%";
+
+    try {
+      const resp = await fetch(API_BASE + "/api/practice/start", { method: "POST" });
+      const data = await resp.json();
+      if (!data.ok) {
+        showDashPracticeErr(data.error || "Gagal membuka mikrofon.");
+        return;
+      }
+      dpRecording = true;
+      clearInterval(dpLevelTimer);
+      dpLevelTimer = setInterval(async () => {
+        if (!dpRecording) return;
+        try {
+          const r = await fetch(API_BASE + "/api/practice/level");
+          const st = await r.json();
+          const pct = Math.max(8, Math.min(100, Math.round((st.level || 0) * 100)));
+          document.getElementById("dpMeterFill").style.width = pct + "%";
+        } catch {}
+      }, 85);
+      clearTimeout(dpAutoStop);
+      dpAutoStop = setTimeout(() => { if (dpRecording) stopDashPractice(); }, 5000);
+    } catch {
+      showDashPracticeErr("Engine lokal tidak merespons.");
+    }
+  }
+
+  async function stopDashPractice() {
+    if (!dpRecording || !dpTarget) return;
+    dpRecording = false;
+    clearInterval(dpLevelTimer);
+    clearTimeout(dpAutoStop);
+    document.getElementById("dpRecRow").style.display = "none";
+    document.getElementById("dpResultBox").style.display = "block";
+    const verdict = document.getElementById("dpVerdict");
+    verdict.className = "verdict-pill hampir";
+    verdict.textContent = "Memeriksa...";
+    document.getElementById("dpChars").innerHTML = "";
+    document.getElementById("dpHeard").textContent = "";
+    document.getElementById("dpMsg").textContent = "";
+
+    try {
+      const url = API_BASE + "/api/practice/stop?targetHanzi=" +
+        encodeURIComponent(dpTarget.hanzi) +
+        "&targetPinyin=" + encodeURIComponent(dpTarget.pinyin || "");
+      const resp = await fetch(url, { method: "POST" });
+      const res = await resp.json();
+      if (res.error) { showDashPracticeErr(res.error); return; }
+
+      const v = res.verdict || "coba_lagi";
+      verdict.className = "verdict-pill " + v;
+      if (v === "benar") verdict.textContent = "Benar · " + res.score + "%";
+      else if (v === "hampir") verdict.textContent = "Hampir · " + res.score + "%";
+      else if (v === "kosong") verdict.textContent = "Tidak Terdengar";
+      else verdict.textContent = "Coba Lagi · " + res.score + "%";
+
+      const chEl = document.getElementById("dpChars");
+      chEl.innerHTML = "";
+      (res.chars || []).forEach(c => {
+        const sp = document.createElement("span");
+        sp.className = c.matched ? "ch-ok" : "ch-miss";
+        sp.textContent = c.char;
+        chEl.appendChild(sp);
+      });
+      document.getElementById("dpHeard").textContent = res.spokenHanzi
+        ? "Terdengar: " + res.spokenHanzi + (res.spokenPinyin ? " (" + res.spokenPinyin + ")" : "")
+        : "";
+      document.getElementById("dpMsg").textContent = res.message || "";
+    } catch {
+      showDashPracticeErr("Gagal memeriksa pengucapan.");
+    }
+  }
+
+  function showDashPracticeErr(msg) {
+    dpRecording = false;
+    clearInterval(dpLevelTimer);
+    clearTimeout(dpAutoStop);
+    document.getElementById("dpRecRow").style.display = "none";
+    document.getElementById("dpResultBox").style.display = "block";
+    const verdict = document.getElementById("dpVerdict");
+    verdict.className = "verdict-pill coba_lagi";
+    verdict.textContent = "Mikrofon";
+    document.getElementById("dpChars").innerHTML = "";
+    document.getElementById("dpHeard").textContent = "";
+    document.getElementById("dpMsg").textContent = msg;
+  }
+
+  document.getElementById("dpStopBtn").addEventListener("click", stopDashPractice);
+  document.getElementById("dpRetryBtn").addEventListener("click", () => {
+    if (dpTarget) startDashPractice(dpTarget.hanzi, dpTarget.pinyin);
+  });
+  document.getElementById("dpCloseBtn").addEventListener("click", () => {
+    if (dpRecording) stopDashPractice();
+    document.getElementById("dashPracticeBar").classList.remove("active");
+  });
+  document.getElementById("qSave").addEventListener("click", async () => {
+    if (!quickData || !quickData.hanzi) return;
+    const res = await fetch(API_BASE + "/api/vocab", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sourceText: quickData.sourceText,
+        sourceLang: quickData.detectedLanguage,
+        hanzi: quickData.hanzi,
+        pinyin: quickData.pinyin
+      })
+    });
+    const data = await res.json();
+    document.getElementById("qSave").classList.add("saved");
+    document.getElementById("qSaveLabel").textContent = data.saved ? "Tersimpan" : "Sudah ada";
+    window.__reloadVocab();
+  });
+
+  document.getElementById("vocabSearch").addEventListener("input", renderVocabList);
+
+  function renderVocabList() {
+    const query = document.getElementById("vocabSearch").value.trim().toLowerCase();
+    const filtered = query
+      ? allVocab.filter(it =>
+          (it.hanzi || "").toLowerCase().includes(query) ||
+          (it.pinyin || "").toLowerCase().includes(query) ||
+          (it.sourceText || "").toLowerCase().includes(query))
+      : allVocab;
+
+    document.getElementById("vocabTitle").textContent = "Kosakata Tersimpan (" + allVocab.length + ")";
+    const list = document.getElementById("vocabList");
+    list.innerHTML = "";
+
+    if (!filtered.length) {
+      const empty = document.createElement("div");
+      empty.className = "empty-state";
+      empty.textContent = allVocab.length
+        ? "Tidak ada kosakata yang cocok dengan pencarian."
+        : "Belum ada kosakata tersimpan. Terjemahkan kata lalu klik Simpan untuk mulai membangun daftar belajar Anda.";
+      list.appendChild(empty);
+      return;
+    }
+
+    filtered.forEach(it => {
+      const row = document.createElement("div");
+      row.className = "vocab-row";
+      row.innerHTML = `
+        <div class="v-main">
+          <div class="v-top"><span class="v-hanzi"></span><span class="v-pinyin"></span></div>
+          <div class="v-src"></div>
+        </div>
+        <div class="btn-row">
+          <button class="act-btn icon-only" title="Dengar (Normal)" aria-label="Dengar">
+            <svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+          </button>
+          <button class="act-btn icon-only" title="Dengar Pelan (0.7x)" aria-label="Pelan">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+          </button>
+          <button class="act-btn icon-only" title="Latih Pengucapan (Mic)" aria-label="Latih">
+            <svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+          </button>
+          <button class="act-btn icon-only" title="Hapus" aria-label="Hapus">
+            <svg viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+          </button>
+        </div>
+      `;
+      row.querySelector(".v-hanzi").textContent = it.hanzi;
+      row.querySelector(".v-pinyin").textContent = it.pinyin;
+      row.querySelector(".v-src").textContent = it.sourceText;
+      const btns = row.querySelectorAll("button");
+      btns[0].onclick = () => playText(it.hanzi, 1.0);
+      btns[1].onclick = () => playText(it.hanzi, 0.7);
+      btns[2].onclick = () => startDashPractice(it.hanzi, it.pinyin || "");
+      btns[3].onclick = async () => {
+        await fetch(API_BASE + "/api/vocab?id=" + encodeURIComponent(it.id), { method: "DELETE" });
+        window.__reloadVocab();
+      };
+      list.appendChild(row);
+    });
+  }
+
+  window.__reloadVocab = async function() {
+    try {
+      const resp = await fetch(API_BASE + "/api/vocab");
+      allVocab = await resp.json();
+      renderVocabList();
+    } catch {}
+  };
+</script>
+</body>
+</html>
