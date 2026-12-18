@@ -138,7 +138,7 @@ fn main() {
     let proxy = event_loop.create_proxy();
 
     let assistant_enabled = Arc::new(AtomicBool::new(true));
-    let hover_mode = Arc::new(AtomicU8::new(MODE_AUTO));
+    let hover_mode = Arc::new(AtomicU8::new(MODE_ALT));
     let auto_select = Arc::new(AtomicBool::new(true));
     let popup_state = Arc::new(Mutex::new(PopupTrackState::default()));
 
