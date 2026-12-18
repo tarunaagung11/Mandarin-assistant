@@ -72,6 +72,14 @@ type MicRecorder struct {
 func NewMicRecorder() *MicRecorder {
 	dir := filepath.Join(os.TempDir(), "MandarinAssistant", "practice")
 	_ = os.MkdirAll(dir, 0755)
+	// Clean up any leftover voice recordings so storage never bloats
+	if entries, err := os.ReadDir(dir); err == nil {
+		for _, ent := range entries {
+			if !ent.IsDir() && filepath.Ext(ent.Name()) == ".wav" {
+				_ = os.Remove(filepath.Join(dir, ent.Name()))
+			}
+		}
+	}
 	return &MicRecorder{
 		wavDir: dir,
 	}

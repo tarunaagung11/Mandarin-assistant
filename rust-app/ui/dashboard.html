@@ -11,8 +11,8 @@
     --border: rgba(255, 255, 255, 0.08);
     --border-strong: rgba(255, 255, 255, 0.15);
     --text-primary: #f4f5f7;
-    --text-secondary: #a1a8b8;
-    --text-muted: #71788a;
+    --text-secondary: #b5bccb;
+    --text-muted: #9098aa;
     --accent: #e5484d;
     --accent-hover: #f2555a;
     --safe: #3fb950;
@@ -279,8 +279,17 @@
   .verdict-pill.benar { background: rgba(63, 185, 80, 0.16); color: #8ce99a; border: 1px solid rgba(63, 185, 80, 0.34); }
   .verdict-pill.hampir { background: rgba(251, 191, 36, 0.15); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.32); }
   .verdict-pill.coba_lagi, .verdict-pill.kosong { background: rgba(229, 72, 77, 0.16); color: #fda4af; border: 1px solid rgba(229, 72, 77, 0.34); }
-  .ch-ok { color: #4ade80; font-weight: 700; font-size: 15px; font-family: "Microsoft YaHei UI", sans-serif; }
-  .ch-miss { color: #ff7b72; font-weight: 700; font-size: 15px; font-family: "Microsoft YaHei UI", sans-serif; text-decoration: underline wavy rgba(255,123,114,0.65); }
+  .ch-btn {
+    display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 6px;
+    font-weight: 700; font-size: 14px; font-family: "Microsoft YaHei UI", sans-serif;
+    cursor: pointer; transition: transform 100ms ease, background 120ms ease;
+  }
+  .ch-btn:active { transform: scale(0.95); }
+  .ch-ok { color: #4ade80; background: rgba(63, 185, 80, 0.10); border: 1px solid rgba(63, 185, 80, 0.25); }
+  .ch-ok:hover { background: rgba(63, 185, 80, 0.18); }
+  .ch-miss { color: #ff7b72; background: rgba(229, 72, 77, 0.16); border: 1px solid rgba(229, 72, 77, 0.45); text-decoration: underline wavy rgba(255,123,114,0.65); }
+  .ch-miss:hover { background: rgba(229, 72, 77, 0.28); }
+  .ch-hint { font-size: 11px; color: #93c5fd; margin-top: 4px; display: none; }
   .p-meta { font-size: 11.5px; color: var(--text-secondary); margin-top: 5px; }
   .p-msg { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
 
@@ -360,7 +369,7 @@
     border: 1px solid var(--border-strong);
     border-radius: 4px;
     padding: 1px 5px;
-    font-size: 10.5px;
+    font-size: 11px;
     color: var(--text-primary);
     font-family: inherit;
   }
@@ -535,6 +544,7 @@
           <div class="btn-row" id="dpChars" style="gap:3px;"></div>
         </div>
         <div class="p-meta" id="dpHeard"></div>
+        <div class="ch-hint" id="dpCharHint"></div>
         <div class="p-msg" id="dpMsg"></div>
       </div>
     </section>
@@ -768,6 +778,7 @@
     verdict.textContent = "Memeriksa...";
     document.getElementById("dpChars").innerHTML = "";
     document.getElementById("dpHeard").textContent = "";
+    document.getElementById("dpCharHint").style.display = "none";
     document.getElementById("dpMsg").textContent = "";
 
     try {
@@ -787,12 +798,26 @@
 
       const chEl = document.getElementById("dpChars");
       chEl.innerHTML = "";
+      const hasMiss = (res.chars || []).some(c => !c.matched);
       (res.chars || []).forEach(c => {
-        const sp = document.createElement("span");
-        sp.className = c.matched ? "ch-ok" : "ch-miss";
-        sp.textContent = c.char;
-        chEl.appendChild(sp);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "ch-btn " + (c.matched ? "ch-ok" : "ch-miss");
+        btn.title = (c.matched ? "Dengar: " : "Salah — klik untuk dengar pelafalan: ") + c.char + (c.pinyin ? " (" + c.pinyin + ")" : "");
+        btn.textContent = c.char;
+        btn.onclick = () => {
+          playText(c.char, 0.75);
+          const hint = document.getElementById("dpCharHint");
+          hint.textContent = "🔊 Memutar \"" + c.char + "\"" + (c.pinyin ? " (" + c.pinyin + ")" : "");
+          hint.style.display = "block";
+        };
+        chEl.appendChild(btn);
       });
+      if (hasMiss) {
+        const hint = document.getElementById("dpCharHint");
+        hint.textContent = "Tip: Klik huruf merah untuk mendengar pelafalannya (0.75x).";
+        hint.style.display = "block";
+      }
       document.getElementById("dpHeard").textContent = res.spokenHanzi
         ? "Terdengar: " + res.spokenHanzi + (res.spokenPinyin ? " (" + res.spokenPinyin + ")" : "")
         : "";

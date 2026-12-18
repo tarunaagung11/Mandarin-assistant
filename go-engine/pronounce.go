@@ -15,6 +15,7 @@ import (
 
 type CharFeedback struct {
 	Char    string `json:"char"`
+	Pinyin  string `json:"pinyin,omitempty"`
 	Matched bool   `json:"matched"`
 }
 
@@ -191,8 +192,9 @@ func (e *Engine) EvaluatePronunciation(wavPath, targetHanzi, targetPinyin string
 		spokenSet[r]++
 	}
 	targetRunes := []rune(targetClean)
+	targetSyllables := strings.Fields(res.TargetPinyin)
 	res.Chars = make([]CharFeedback, 0, len(targetRunes))
-	for _, trChar := range targetRunes {
+	for i, trChar := range targetRunes {
 		matched := false
 		if score >= 95 {
 			matched = true
@@ -200,8 +202,13 @@ func (e *Engine) EvaluatePronunciation(wavPath, targetHanzi, targetPinyin string
 			matched = true
 			spokenSet[trChar]--
 		}
+		py := ""
+		if len(targetSyllables) == len(targetRunes) {
+			py = targetSyllables[i]
+		}
 		res.Chars = append(res.Chars, CharFeedback{
 			Char:    string(trChar),
+			Pinyin:  py,
 			Matched: matched,
 		})
 	}
@@ -342,6 +349,9 @@ func (e *Engine) handlePracticeStop(w http.ResponseWriter, r *http.Request) {
 
 	wavPath, _, peak, err := e.mic.StopAndSaveWAV()
 	if err != nil {
+		if wavPath != "" {
+			_ = os.Remove(wavPath)
+		}
 		writeJSON(w, http.StatusOK, PracticeResult{
 			TargetHanzi:  targetHanzi,
 			TargetPinyin: targetPinyin,
@@ -350,6 +360,8 @@ func (e *Engine) handlePracticeStop(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	// Never keep user's voice recording on disk after evaluation
+	defer os.Remove(wavPath)
 
 	result := e.EvaluatePronunciation(wavPath, targetHanzi, targetPinyin, peak)
 	writeJSON(w, http.StatusOK, result)

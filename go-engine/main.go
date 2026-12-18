@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -55,6 +56,7 @@ type Engine struct {
 func NewEngine() *Engine {
 	audioDir := filepath.Join(os.TempDir(), "MandarinAssistant", "audio")
 	_ = os.MkdirAll(audioDir, 0755)
+	pruneAudioCache(audioDir, 40)
 
 	vocabDir := resolveVocabDir()
 	_ = os.MkdirAll(vocabDir, 0755)
@@ -294,6 +296,9 @@ func (e *Engine) Translate(text, sourceLang string) TranslationResult {
 	}
 
 	e.cacheMu.Lock()
+	if len(e.cache) >= 500 {
+		e.cache = make(map[string]TranslationResult)
+	}
 	e.cache[cacheKey] = res
 	e.cacheMu.Unlock()
 
@@ -346,11 +351,45 @@ func (e *Engine) handleAudio(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_ = os.WriteFile(filePath, data, 0644)
+		go pruneAudioCache(e.audioDir, 40)
 	}
 
 	w.Header().Set("Content-Type", "audio/mpeg")
 	w.Header().Set("Cache-Control", "public, max-age=86400")
 	http.ServeFile(w, r, filePath)
+}
+
+// pruneAudioCache keeps at most maxFiles newest MP3 files so temp storage never bloats.
+func pruneAudioCache(dir string, maxFiles int) {
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) <= maxFiles {
+		return
+	}
+	type fileEntry struct {
+		path    string
+		modTime time.Time
+	}
+	var files []fileEntry
+	for _, ent := range entries {
+		if ent.IsDir() {
+			continue
+		}
+		if info, err := ent.Info(); err == nil {
+			files = append(files, fileEntry{
+				path:    filepath.Join(dir, ent.Name()),
+				modTime: info.ModTime(),
+			})
+		}
+	}
+	if len(files) <= maxFiles {
+		return
+	}
+	sort.Slice(files, func(i, j int) bool {
+		return files[i].modTime.After(files[j].modTime)
+	})
+	for _, f := range files[maxFiles:] {
+		_ = os.Remove(f.path)
+	}
 }
 
 func (e *Engine) loadVocabLocked() []VocabItem {

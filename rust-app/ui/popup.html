@@ -10,8 +10,8 @@
     --border: rgba(255, 255, 255, 0.09);
     --border-strong: rgba(255, 255, 255, 0.16);
     --text-primary: #f4f5f7;
-    --text-secondary: #a1a8b8;
-    --text-muted: #71788a;
+    --text-secondary: #b5bccb;
+    --text-muted: #9098aa;
     --accent: #e5484d;
     --t1: #ff7b72;
     --t2: #3fb950;
@@ -64,7 +64,7 @@
   .hud-header:active { cursor: grabbing; }
 
   .lang-pill {
-    font-size: 10.5px;
+    font-size: 11px;
     font-weight: 600;
     letter-spacing: 0.02em;
     color: #f4f5f7;
@@ -288,9 +288,34 @@
   .verdict-pill.benar { background: rgba(63, 185, 80, 0.16); color: #8ce99a; border: 1px solid rgba(63, 185, 80, 0.34); }
   .verdict-pill.hampir { background: rgba(251, 191, 36, 0.15); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.32); }
   .verdict-pill.coba_lagi, .verdict-pill.kosong { background: rgba(229, 72, 77, 0.16); color: #fda4af; border: 1px solid rgba(229, 72, 77, 0.34); }
-  .char-badges { display: flex; gap: 3px; flex-wrap: wrap; }
-  .ch-ok { color: #4ade80; font-weight: 700; font-size: 14px; font-family: "Microsoft YaHei UI", sans-serif; }
-  .ch-miss { color: #ff7b72; font-weight: 700; font-size: 14px; font-family: "Microsoft YaHei UI", sans-serif; text-decoration: underline wavy rgba(255,123,114,0.65); }
+  .char-badges { display: flex; gap: 4px; flex-wrap: wrap; }
+  .ch-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 1px 6px;
+    border-radius: 6px;
+    font-weight: 700;
+    font-size: 13.5px;
+    font-family: "Microsoft YaHei UI", sans-serif;
+    cursor: pointer;
+    transition: transform 100ms ease, background 120ms ease;
+  }
+  .ch-btn:active { transform: scale(0.95); }
+  .ch-ok {
+    color: #4ade80;
+    background: rgba(63, 185, 80, 0.10);
+    border: 1px solid rgba(63, 185, 80, 0.25);
+  }
+  .ch-ok:hover { background: rgba(63, 185, 80, 0.18); }
+  .ch-miss {
+    color: #ff7b72;
+    background: rgba(229, 72, 77, 0.16);
+    border: 1px solid rgba(229, 72, 77, 0.45);
+    text-decoration: underline wavy rgba(255,123,114,0.65);
+  }
+  .ch-miss:hover { background: rgba(229, 72, 77, 0.28); }
+  .ch-hint { margin-top: 4px; font-size: 11px; color: #93c5fd; display: none; }
   .heard-line { margin-top: 5px; font-size: 11.5px; color: var(--text-secondary); }
   .feedback-msg { margin-top: 3px; font-size: 11.5px; color: var(--text-muted); line-height: 1.35; }
 
@@ -301,7 +326,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    font-size: 10.5px;
+    font-size: 11px;
     color: var(--text-muted);
   }
   .tone-item { display: inline-flex; align-items: center; gap: 4px; }
@@ -382,6 +407,7 @@
             <div class="char-badges" id="charBadges"></div>
           </div>
           <div class="heard-line" id="heardLine"></div>
+          <div class="ch-hint" id="charPlayHint"></div>
           <div class="feedback-msg" id="feedbackMsg"></div>
         </div>
       </div>
@@ -556,6 +582,7 @@
     pill.textContent = "Memeriksa...";
     document.getElementById("charBadges").innerHTML = "";
     document.getElementById("heardLine").textContent = "";
+    document.getElementById("charPlayHint").style.display = "none";
     document.getElementById("feedbackMsg").textContent = "";
 
     try {
@@ -578,13 +605,30 @@
 
       const charsEl = document.getElementById("charBadges");
       charsEl.innerHTML = "";
+      const hasMiss = (res.chars || []).some(c => !c.matched);
       if (res.chars && res.chars.length) {
         res.chars.forEach(c => {
-          const sp = document.createElement("span");
-          sp.className = c.matched ? "ch-ok" : "ch-miss";
-          sp.textContent = c.char;
-          charsEl.appendChild(sp);
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "ch-btn " + (c.matched ? "ch-ok" : "ch-miss");
+          btn.title = (c.matched ? "Dengar: " : "Salah — klik untuk dengar pelafalan: ") + c.char + (c.pinyin ? " (" + c.pinyin + ")" : "");
+          btn.textContent = c.char;
+          btn.onclick = () => {
+            audioEl.pause();
+            audioEl = new Audio(API_BASE + "/api/audio?text=" + encodeURIComponent(c.char));
+            audioEl.playbackRate = 0.75;
+            audioEl.play().catch(() => {});
+            const hint = document.getElementById("charPlayHint");
+            hint.textContent = "🔊 Memutar \"" + c.char + "\"" + (c.pinyin ? " (" + c.pinyin + ")" : "");
+            hint.style.display = "block";
+          };
+          charsEl.appendChild(btn);
         });
+      }
+      if (hasMiss) {
+        const hint = document.getElementById("charPlayHint");
+        hint.textContent = "Tip: Klik huruf merah untuk mendengar pelafalannya (0.75x).";
+        hint.style.display = "block";
       }
 
       const heardEl = document.getElementById("heardLine");
